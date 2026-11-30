@@ -38,6 +38,7 @@ class OverallReportExport implements FromView, ShouldAutoSize
 
         return view('report.overall.report.overall-excel')
             ->with('rows', $rows)
+            ->with('totals', $service->sumRows($rows))
             ->with('customerName', $customerName)
             ->with('fleetCompanyName', $fleetCompanyName)
             ->with('startDate', $this->filters['startDate'])

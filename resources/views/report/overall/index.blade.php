@@ -20,6 +20,8 @@
         #dt-overall thead th.grp-commission { background-color: #fefce8; color: #854d0e; }
         #dt-overall thead th.grp-vendor { background-color: #fff7ed; color: #9a3412; }
         #dt-overall thead th.grp-summary { background-color: #f1f5f9; color: #0f172a; }
+        /* DataTables scrollX mengkloning tfoot ke scrollFoot; sembunyikan kloningnya agar GRAND TOTAL hanya tampil sekali */
+        #dt-overall_wrapper .dataTables_scrollFoot { display: none !important; }
 
         html[data-bs-theme="dark"] #dt-overall thead th.grp-order { background-color: rgba(79, 70, 229, 0.25) !important; color: #c7d2fe !important; }
         html[data-bs-theme="dark"] #dt-overall thead th.grp-factory { background-color: rgba(16, 185, 129, 0.22) !important; color: #a7f3d0 !important; }
@@ -195,6 +197,32 @@
                             </tr>
                         </thead>
                         <tbody></tbody>
+                        <tfoot>
+                            <tr class="fw-bold">
+                                <td colspan="9" class="text-end">GRAND TOTAL</td>
+                                <td class="text-end font-monospace" data-total-key="factory_tonase" data-format="tonase">-</td>
+                                <td class="text-end font-monospace" data-total-key="factory_oa" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="factory_amount" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="factory_tax" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="factory_claim" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="factory_total" data-format="rupiah">-</td>
+                                <td></td>
+                                <td class="text-end font-monospace" data-total-key="factory_dp" data-format="rupiah">-</td>
+                                <td colspan="3"></td>
+                                <td class="text-end font-monospace" data-total-key="commission_amount" data-format="rupiah">-</td>
+                                <td colspan="2"></td>
+                                <td class="text-end font-monospace" data-total-key="vendor_tonase" data-format="tonase">-</td>
+                                <td class="text-end font-monospace" data-total-key="vendor_oa" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="vendor_amount" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="vendor_tax" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="vendor_total" data-format="rupiah">-</td>
+                                <td colspan="2"></td>
+                                <td class="text-end font-monospace" data-total-key="vendor_dp" data-format="rupiah">-</td>
+                                <td colspan="2"></td>
+                                <td class="text-end font-monospace" data-total-key="profit" data-format="rupiah">-</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
             </div>
@@ -273,9 +301,33 @@
                 language: maintenanceReportLanguage('order')
             });
 
+            const fmtRupiah = (v) => 'Rp ' + Math.round(Number(v) || 0).toLocaleString('id-ID');
+            const fmtTonase = (v) => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            function loadTotals() {
+                const params = Object.assign({}, filter.getFilters(), { search: table.search() });
+                $.getJSON("{{ route('dt.report-overall-totals') }}", params, function(totals) {
+                    $('#dt-overall_wrapper tfoot [data-total-key]').each(function() {
+                        const key = $(this).data('total-key');
+                        const val = totals[key] ?? 0;
+                        $(this).text($(this).data('format') === 'tonase' ? fmtTonase(val) : fmtRupiah(val));
+                        if (key === 'profit') {
+                            $(this).toggleClass('text-danger', Number(val) < 0).toggleClass('text-success', Number(val) >= 0);
+                        }
+                    });
+                });
+            }
+
+            let totalsTimer = null;
+            function loadTotalsDebounced() {
+                clearTimeout(totalsTimer);
+                totalsTimer = setTimeout(loadTotals, 600);
+            }
+
             function reloadWithFilters() {
                 syncExportUrls();
                 table.ajax.reload(null, true);
+                loadTotals();
             }
 
             $('#btnFilter').on('click', reloadWithFilters);
@@ -283,8 +335,10 @@
                 filter.reset();
                 reloadWithFilters();
             });
+            table.on('search.dt', loadTotalsDebounced);
 
             syncExportUrls();
+            loadTotals();
         });
     </script>
 @endpush

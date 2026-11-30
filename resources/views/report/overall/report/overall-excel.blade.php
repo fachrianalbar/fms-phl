@@ -11,15 +11,7 @@
         $startLabel = $startDate ? \Carbon\Carbon::parse($startDate)->format('d-m-Y') : '-';
         $endLabel = $endDate ? \Carbon\Carbon::parse($endDate)->format('d-m-Y') : '-';
         $th = 'font-weight: bold; text-align: center; border: 1px solid #000;';
-        $totFactoryAmount = 0;
-        $totFactoryTax = 0;
-        $totFactoryClaim = 0;
-        $totFactoryTotal = 0;
-        $totCommission = 0;
-        $totVendorAmount = 0;
-        $totVendorTax = 0;
-        $totVendorTotal = 0;
-        $totProfit = 0;
+        $totals = $totals ?? app(\App\Services\Report\OverallReportService::class)->sumRows($rows);
     @endphp
 
     <table style="border-collapse: collapse; width: 100%;">
@@ -85,17 +77,6 @@
         </thead>
         <tbody>
             @forelse ($rows as $row)
-                @php
-                    $totFactoryAmount += $row['factory_amount'];
-                    $totFactoryTax += $row['factory_tax'];
-                    $totFactoryClaim += $row['factory_claim'];
-                    $totFactoryTotal += $row['factory_total'];
-                    $totCommission += $row['commission_amount'];
-                    $totVendorAmount += $row['vendor_amount'];
-                    $totVendorTax += $row['vendor_tax'];
-                    $totVendorTotal += $row['vendor_total'];
-                    $totProfit += $row['profit'];
-                @endphp
                 <tr>
                     <td style="text-align: center;">{{ $loop->iteration }}</td>
                     <td style="text-align: center;">{{ $row['order_date'] }}</td>
@@ -143,19 +124,27 @@
                 </tr>
             @endforelse
             <tr>
-                <td colspan="11" style="text-align: right; font-weight: bold;">GRAND TOTAL</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totFactoryAmount, 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totFactoryTax, 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totFactoryClaim, 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totFactoryTotal, 0, ',', '.') }}</td>
-                <td colspan="5"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totCommission, 0, ',', '.') }}</td>
-                <td colspan="4"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totVendorAmount, 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totVendorTax, 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totVendorTotal, 0, ',', '.') }}</td>
-                <td colspan="5"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totProfit, 0, ',', '.') }}</td>
+                <td colspan="9" style="text-align: right; font-weight: bold;">GRAND TOTAL</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_tonase'], 2, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_oa'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_amount'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_tax'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_claim'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_total'], 0, ',', '.') }}</td>
+                <td></td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_dp'], 0, ',', '.') }}</td>
+                <td colspan="3"></td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['commission_amount'], 0, ',', '.') }}</td>
+                <td colspan="2"></td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_tonase'], 2, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_oa'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_amount'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_tax'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_total'], 0, ',', '.') }}</td>
+                <td colspan="2"></td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_dp'], 0, ',', '.') }}</td>
+                <td colspan="2"></td>
+                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['profit'], 0, ',', '.') }}</td>
                 <td></td>
             </tr>
         </tbody>

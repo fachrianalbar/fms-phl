@@ -45,24 +45,7 @@ class OverallReportController extends Controller
             ->orderByDesc('order.created_at');
 
         $search = trim((string) $request->input('search.value', ''));
-        if ($search !== '') {
-            $query->where(function (Builder $q) use ($search) {
-                $q->where('order.code', 'like', "%{$search}%")
-                    ->orWhere('order.plateNumber', 'like', "%{$search}%")
-                    ->orWhere('order.notes', 'like', "%{$search}%")
-                    ->orWhere('order.returnDescription', 'like', "%{$search}%")
-                    ->orWhereRaw("DATE_FORMAT(order.orderDate, '%d-%m-%Y') LIKE ?", ["%{$search}%"])
-                    ->orWhereHas('customer', fn (Builder $c) => $c->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('material', fn (Builder $m) => $m->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('fleet', fn (Builder $f) => $f->where('plateNumber', 'like', "%{$search}%")
-                        ->orWhereHas('company', fn (Builder $fc) => $fc->where('name', 'like', "%{$search}%")))
-                    ->orWhereHas('route.originLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('route.destinationLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('invoiceNumber', 'like', "%{$search}%"))
-                    ->orWhereHas('vendorPayments', fn (Builder $vp) => $vp->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))
-                    ->orWhereHas('orderPayment', fn (Builder $op) => $op->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
-            });
-        }
+        $this->applySearch($query, $search);
 
         $rupiah = fn (float $v): string => 'Rp '.number_format($v, 0, ',', '.');
         $statusBadge = function (string $status): string {
@@ -127,6 +110,44 @@ class OverallReportController extends Controller
             ->toJson();
     }
 
+    /**
+     * Grand total semua kolom angka untuk seluruh data terfilter
+     * (dipakai baris total di kaki tabel web).
+     */
+    public function totals(Request $request)
+    {
+        $query = $this->service->filteredQuery($this->extractFilters($request));
+        $this->applySearch($query, trim((string) $request->input('search', '')));
+
+        $rows = $query->get()->map(fn (Order $o) => $this->service->buildRow($o));
+
+        return response()->json($this->service->sumRows($rows));
+    }
+
+    private function applySearch(Builder $query, string $search): void
+    {
+        if ($search === '') {
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($search) {
+            $q->where('order.code', 'like', "%{$search}%")
+                ->orWhere('order.plateNumber', 'like', "%{$search}%")
+                ->orWhere('order.notes', 'like', "%{$search}%")
+                ->orWhere('order.returnDescription', 'like', "%{$search}%")
+                ->orWhereRaw("DATE_FORMAT(order.orderDate, '%d-%m-%Y') LIKE ?", ["%{$search}%"])
+                ->orWhereHas('customer', fn (Builder $c) => $c->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('material', fn (Builder $m) => $m->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('fleet', fn (Builder $f) => $f->where('plateNumber', 'like', "%{$search}%")
+                    ->orWhereHas('company', fn (Builder $fc) => $fc->where('name', 'like', "%{$search}%")))
+                ->orWhereHas('route.originLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('route.destinationLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('invoiceNumber', 'like', "%{$search}%"))
+                ->orWhereHas('vendorPayments', fn (Builder $vp) => $vp->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))
+                ->orWhereHas('orderPayment', fn (Builder $op) => $op->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
+        });
+    }
+
     public function exportExcel(Request $request)
     {
         return Excel::download(
@@ -160,6 +181,7 @@ class OverallReportController extends Controller
         $mpdf->WriteHTML(
             view($this->view.'report.overall-pdf')
                 ->with('rows', $rows)
+                ->with('totals', $this->service->sumRows($rows))
                 ->with('customerName', $customerName)
                 ->with('fleetCompanyName', $fleetCompanyName)
                 ->with('startDate', $filters['startDate'])

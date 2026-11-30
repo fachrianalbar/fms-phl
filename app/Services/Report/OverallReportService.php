@@ -285,6 +285,39 @@ class OverallReportService
     }
 
     /**
+     * Jumlahkan semua kolom angka dari baris-baris hasil buildRow()
+     * untuk baris GRAND TOTAL (web, Excel, PDF).
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     * @return array<string, float|int>
+     */
+    public function sumRows(iterable $rows): array
+    {
+        $keys = [
+            'factory_tonase', 'factory_oa', 'factory_amount', 'factory_tax',
+            'factory_claim', 'factory_total', 'factory_dp',
+            'commission_amount',
+            'vendor_tonase', 'vendor_oa', 'vendor_amount', 'vendor_tax',
+            'vendor_total', 'vendor_dp',
+            'profit',
+        ];
+
+        $totals = array_fill_keys($keys, 0.0);
+        $count = 0;
+
+        foreach ($rows as $row) {
+            $count++;
+            foreach ($keys as $key) {
+                $totals[$key] += (float) ($row[$key] ?? 0);
+            }
+        }
+
+        $totals['count'] = $count;
+
+        return $totals;
+    }
+
+    /**
      * Rumus Untung sesuai sheet Excel:
      * Total Jumlah Pabrik - Komisi - Total Jumlah Vendor.
      */

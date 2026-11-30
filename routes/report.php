@@ -129,6 +129,7 @@ Route::prefix('datatable')->name('dt.')->group(function () {
     Route::get('report-factory-tax', [FactoryTaxController::class, 'datatable'])->name('report-factory-tax');
     Route::get('report-vendor-tax', [VendorTaxController::class, 'datatable'])->name('report-vendor-tax');
     Route::get('report-overall', [OverallReportController::class, 'datatable'])->name('report-overall');
+    Route::get('report-overall-totals', [OverallReportController::class, 'totals'])->name('report-overall-totals');
 });
 
 Route::prefix('ajax')->name('ajax.')->group(function () {
