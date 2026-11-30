@@ -12,6 +12,7 @@ use App\Services\Finance\InvoiceService;
 use App\Services\UniqueCodeService;
 use App\Traits\LogActivity;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 class CustomerService
 {
@@ -137,8 +138,16 @@ class CustomerService
 
     public function update($request, $id, $title)
     {
+        return DB::transaction(function () use ($request, $id, $title) {
+            return $this->updateCustomer($request, $id, $title);
+        });
+    }
+
+    private function updateCustomer($request, $id, $title)
+    {
         $this->logActivity($title, $this->getById($id), 'Before Update');
         $current = $this->getById($id);
+        $oldCode = $current?->code;
         $code = $this->uniqueCode->resolve(
             model: Customer::class,
             field: 'code',
@@ -166,6 +175,17 @@ class CustomerService
             'isDo' => $request->isDo,
             // 'telegramUsername' => $request->telegramUsername
         ]);
+
+        // Jika kode customer berubah, seluruh data yang berelasi lewat
+        // customerCode ikut berpindah ke kode baru agar transaksi lama
+        // tidak yatim (relasi di aplikasi ini berbasis kode, bukan ID).
+        if ($oldCode && $code->resolvedCode !== $oldCode) {
+            foreach (['order', 'invoice', 'invoice_payment_transaction', 'route', 'customer_detail', 'customer_pic', 'commission_report'] as $table) {
+                DB::table($table)
+                    ->where('customerCode', $oldCode)
+                    ->update(['customerCode' => $code->resolvedCode]);
+            }
+        }
 
         $data = $this->getById($id);
 
