@@ -26,6 +26,7 @@ class Employee extends Model
         'email',
         'birthDate',
         'joinDate',
+        'resignDate',
         'ktp',
         'npwp',
         'gender',
@@ -54,7 +55,8 @@ class Employee extends Model
     }
 
     /**
-     * Masa kerja dihitung dari joinDate sampai hari ini, mis. "2 Tahun 3 Bulan".
+     * Masa kerja dihitung dari joinDate sampai hari ini (atau sampai
+     * resignDate bila sudah berhenti), mis. "2 Tahun 3 Bulan".
      */
     public function getWorkDurationAttribute(): string
     {
@@ -64,16 +66,18 @@ class Employee extends Model
 
         try {
             $joinDate = Carbon::parse($this->joinDate)->startOfDay();
+            $endDate = ! empty($this->resignDate)
+                ? Carbon::parse($this->resignDate)->startOfDay()
+                : Carbon::today();
         } catch (\Throwable) {
             return '-';
         }
 
-        $today = Carbon::today();
-        if ($joinDate->greaterThan($today)) {
+        if ($joinDate->greaterThan($endDate)) {
             return '-';
         }
 
-        $diff = $joinDate->diff($today);
+        $diff = $joinDate->diff($endDate);
         $parts = [];
         if ($diff->y > 0) {
             $parts[] = $diff->y.' Tahun';

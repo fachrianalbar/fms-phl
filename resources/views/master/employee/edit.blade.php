@@ -92,6 +92,17 @@
                         </div>
 
                         <div class="col-md-6">
+                            <label class="col-xxl-3 box-col-6 text-start">Tanggal Berhenti Kerja </label>
+                            <div class="input-group flatpicker-calender">
+                                <input class="form-control" type="date" name="resignDate"
+                                    placeholder="Tanggal Berhenti Kerja" value="{{ $data->resignDate }}">
+                            </div>
+                            <div class="text-muted fs-11 mt-1">Kosongkan bila masih aktif. Bila diisi, status otomatis nonaktif.</div>
+                        </div>
+                    </div>
+
+                    <div class="row mt-4">
+                        <div class="col-md-6">
                             <label class="form-label" for="npwp">NPWP </label>
                             <input class="form-control" name="npwp" id="npwp" type="text" placeholder="NPWP"
                                 value="{{ $data->npwp }}">

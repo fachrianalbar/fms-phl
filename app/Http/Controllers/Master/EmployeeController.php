@@ -238,6 +238,14 @@ class EmployeeController extends Controller
                         return '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1"><i class="mdi mdi-office-building me-1"></i>'.e($posName).'</span>';
                     }
                 })
+                ->addColumn('resign_date', function ($row) {
+                    if (empty($row->resignDate)) {
+                        return '<span class="text-muted">-</span>';
+                    }
+
+                    return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fs-11">'
+                        .e(\Carbon\Carbon::parse($row->resignDate)->format('d/m/Y')).'</span>';
+                })
                 ->addColumn('status_badge', function ($row) {
                     $isAktif = (int) $row->status === 1;
                     $checked = $isAktif ? 'checked' : '';
@@ -282,7 +290,7 @@ class EmployeeController extends Controller
 
                     return $btn;
                 })
-                ->rawColumns(['code', 'name', 'position_badge', 'status_badge', 'action'])
+                ->rawColumns(['code', 'name', 'position_badge', 'resign_date', 'status_badge', 'action'])
                 ->toJson();
         }
     }

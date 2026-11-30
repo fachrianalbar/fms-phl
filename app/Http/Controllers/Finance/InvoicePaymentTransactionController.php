@@ -59,7 +59,8 @@ class InvoicePaymentTransactionController extends Controller
         ];
 
         $customers = Customer::query()->orderBy('name')->get(['code', 'name']);
-        $userBanks = $this->userBankSvc->findCompany();
+        // Pilihan rekening penerima hanya rekening internal.
+        $userBanks = $this->userBankSvc->findCompanyInternal();
 
         return view($this->view.'index')
             ->with('view', $this->view)
@@ -137,7 +138,8 @@ class InvoicePaymentTransactionController extends Controller
     public function create()
     {
         $customer = $this->customerSvc->findAllInvoicePayable();
-        $userBank = $this->userBankSvc->findCompany();
+        // Pilihan rekening penerima hanya rekening internal.
+        $userBank = $this->userBankSvc->findCompanyInternal();
 
         return view($this->view.'create')
             ->with('view', $this->view)
@@ -172,7 +174,7 @@ class InvoicePaymentTransactionController extends Controller
         $validator = Validator::make($request->all(), [
             'customerCode' => ['required'],
             'paymentDate' => ['required', 'date'],
-            'userBankCode' => ['required'],
+            'userBankCode' => ['required', \Illuminate\Validation\Rule::exists('user_bank', 'code')->where('rekening_type', 'internal')],
             'invoices' => ['required', 'array', 'min:1'],
             'invoices.*.code' => ['required'],
             'invoices.*.amount' => ['nullable', 'numeric', 'min:0'],
@@ -184,6 +186,7 @@ class InvoicePaymentTransactionController extends Controller
             'customerCode.required' => 'Customer harus dipilih',
             'paymentDate.required' => 'Tanggal pembayaran harus diisi',
             'userBankCode.required' => 'Rekening bank penerima harus dipilih',
+            'userBankCode.exists' => 'Rekening penerima harus rekening internal perusahaan',
             'invoices.required' => 'Pilih minimal satu faktur',
         ]);
 

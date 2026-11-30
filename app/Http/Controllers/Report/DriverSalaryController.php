@@ -49,7 +49,8 @@ class DriverSalaryController extends Controller
      */
     public function index()
     {
-        $driver = $this->driverSvc->findAll();
+        // Hanya driver internal yang masih aktif (sesuai permintaan operasional).
+        $driver = $this->driverSvc->findInternalDriver();
         $fleet = $this->fleetSvc->findAll();
 
         return view($this->view . 'index')

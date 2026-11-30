@@ -112,6 +112,18 @@ class UserBankService
         return $this->service->where('type', 2)->with(['bank', 'liveMutation'])->get();
     }
 
+    /**
+     * Rekening perusahaan internal saja (rekening_type = internal).
+     * Dipakai pilihan rekening penerima pada pembayaran faktur (piutang).
+     */
+    public function findCompanyInternal()
+    {
+        return $this->service->where('type', 2)
+            ->where('rekening_type', 'internal')
+            ->with(['bank', 'liveMutation'])
+            ->get();
+    }
+
     public function findPerson()
     {
         return $this->service->where('type', 1)->with(['bank'])->get();

@@ -4,6 +4,7 @@ namespace App\Services\Master;
 
 use App\Helpers\GenerateCode;
 use App\Models\Master\Employee;
+use App\Models\Master\Position;
 use App\Traits\LogActivity;
 
 class EmployeeService
@@ -35,6 +36,21 @@ class EmployeeService
         }
 
         return $query;
+    }
+
+    /**
+     * Driver internal (posisi "Driver") yang masih aktif.
+     * Dipakai dropdown Laporan Gaji Supir.
+     */
+    public function findInternalDriver()
+    {
+        $internalDriverCode = Position::where('name', 'Driver')->value('code') ?? 'KP_240823034043';
+
+        return $this->service->where('positionCode', $internalDriverCode)
+            ->where('status', 1)
+            ->with(['position'])
+            ->orderBy('name')
+            ->get();
     }
 
     public function findDriver($onlyActive = true)
@@ -76,6 +92,7 @@ class EmployeeService
         $data = $request->only($this->service->getFillable());
         $data['code'] = GenerateCode::generateCode('TE');
         $data['sim'] = isset($data['sim']) && trim((string) $data['sim']) !== '' ? trim((string) $data['sim']) : null;
+        $data = $this->normalizeResignDate($data);
         $result = $this->service->create($data);
 
         $this->logActivity($title, $result, 'Create');
@@ -89,9 +106,27 @@ class EmployeeService
         if (array_key_exists('sim', $data)) {
             $data['sim'] = trim((string) $data['sim']) !== '' ? trim((string) $data['sim']) : null;
         }
+        $data = $this->normalizeResignDate($data);
         $this->service->where('id', $id)->update($data);
 
         $this->logActivity($title, $this->getById($id), 'After Update');
+    }
+
+    /**
+     * Tanggal berhenti kerja kosong disimpan sebagai null.
+     * Bila tanggal berhenti diisi, karyawan otomatis berstatus nonaktif.
+     */
+    private function normalizeResignDate(array $data): array
+    {
+        if (array_key_exists('resignDate', $data)) {
+            $data['resignDate'] = ! empty($data['resignDate']) ? $data['resignDate'] : null;
+
+            if ($data['resignDate'] !== null) {
+                $data['status'] = 0;
+            }
+        }
+
+        return $data;
     }
 
     public function destroy($id, $title)

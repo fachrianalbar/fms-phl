@@ -638,6 +638,7 @@
                                     <th style="width: 130px;">Kode</th>
                                     <th>Nama & Kontak</th>
                                     <th style="width: 150px;" class="text-center">Jabatan</th>
+                                    <th style="width: 140px;" class="text-center">Tgl Berhenti</th>
                                     <th style="width: 155px;" class="text-center">Status</th>
                                 </tr>
                             </thead>
@@ -729,6 +730,7 @@
                     { data: 'code' },
                     { data: 'name' },
                     { data: 'position_badge', className: 'text-center' },
+                    { data: 'resign_date', className: 'text-center' },
                     { data: 'status_badge', className: 'text-center' },
                 ],
                 columnDefs: [
