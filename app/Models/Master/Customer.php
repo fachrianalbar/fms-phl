@@ -75,22 +75,36 @@ class Customer extends Model
         return $this->hasMany(\App\Models\Finance\InvoicePaymentTransaction::class, 'customerCode', 'code');
     }
 
+    public function commissionReports()
+    {
+        return $this->hasMany(\App\Models\Report\CommissionReport::class, 'customerCode', 'code');
+    }
+
     /**
      * Ringkasan transaksi yang berelasi dengan customer ini.
-     * Meliputi order operasional, faktur tagihan (invoice), dan transaksi pembayaran invoice.
+     * Meliputi order operasional, faktur tagihan (invoice), transaksi pembayaran
+     * invoice, rute, laporan komisi, detail customer, dan PIC customer.
      */
     public function getTransactionSummary(): array
     {
         $ordersCount = \App\Models\Operational\Order::withTrashed()->where('customerCode', $this->code)->count();
         $invoicesCount = \App\Models\Finance\Invoice::withTrashed()->where('customerCode', $this->code)->count();
         $paymentsCount = \App\Models\Finance\InvoicePaymentTransaction::withTrashed()->where('customerCode', $this->code)->count();
-        $total = $ordersCount + $invoicesCount + $paymentsCount;
+        $routesCount = Route::withTrashed()->where('customerCode', $this->code)->count();
+        $commissionReportsCount = \App\Models\Report\CommissionReport::withTrashed()->where('customerCode', $this->code)->count();
+        $detailsCount = CustomerDetail::where('customerCode', $this->code)->count();
+        $picsCount = CustomerPic::where('customerCode', $this->code)->count();
+        $total = $ordersCount + $invoicesCount + $paymentsCount + $routesCount + $commissionReportsCount + $detailsCount + $picsCount;
 
         return [
             'has_transactions' => $total > 0,
             'orders' => $ordersCount,
             'invoices' => $invoicesCount,
             'payments' => $paymentsCount,
+            'routes' => $routesCount,
+            'commission_reports' => $commissionReportsCount,
+            'details' => $detailsCount,
+            'pics' => $picsCount,
             'total' => $total,
         ];
     }
@@ -102,7 +116,11 @@ class Customer extends Model
     {
         return \App\Models\Operational\Order::withTrashed()->where('customerCode', $this->code)->exists()
             || \App\Models\Finance\Invoice::withTrashed()->where('customerCode', $this->code)->exists()
-            || \App\Models\Finance\InvoicePaymentTransaction::withTrashed()->where('customerCode', $this->code)->exists();
+            || \App\Models\Finance\InvoicePaymentTransaction::withTrashed()->where('customerCode', $this->code)->exists()
+            || Route::withTrashed()->where('customerCode', $this->code)->exists()
+            || \App\Models\Report\CommissionReport::withTrashed()->where('customerCode', $this->code)->exists()
+            || CustomerDetail::where('customerCode', $this->code)->exists()
+            || CustomerPic::where('customerCode', $this->code)->exists();
     }
 }
 

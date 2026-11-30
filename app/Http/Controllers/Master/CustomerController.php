@@ -236,7 +236,11 @@ class CustomerController extends Controller
                     $ordersCount = (int) ($row->orders_count ?? 0);
                     $invoicesCount = (int) ($row->invoices_count ?? 0);
                     $paymentsCount = (int) ($row->payment_transactions_count ?? 0);
-                    $hasTransactions = ($ordersCount + $invoicesCount + $paymentsCount) > 0;
+                    $routesCount = (int) ($row->routes_count ?? 0);
+                    $commissionReportsCount = (int) ($row->commission_reports_count ?? 0);
+                    $detailsCount = (int) ($row->details_count ?? 0);
+                    $picsCount = (int) ($row->pic_count ?? 0);
+                    $hasTransactions = ($ordersCount + $invoicesCount + $paymentsCount + $routesCount + $commissionReportsCount + $detailsCount + $picsCount) > 0;
 
                     $editBtn = '<a href="'.$editUrl.'" class="btn btn-icon btn-sm bg-primary-subtle me-1" data-bs-toggle="tooltip" title="Edit">'
                         .'<i class="mdi mdi-pencil-outline fs-14 text-primary"></i></a>';
@@ -251,6 +255,18 @@ class CustomerController extends Controller
                         }
                         if ($paymentsCount > 0) {
                             $reasons[] = $paymentsCount.' Pembayaran';
+                        }
+                        if ($routesCount > 0) {
+                            $reasons[] = $routesCount.' Rute';
+                        }
+                        if ($commissionReportsCount > 0) {
+                            $reasons[] = $commissionReportsCount.' Laporan Komisi';
+                        }
+                        if ($detailsCount > 0) {
+                            $reasons[] = $detailsCount.' Detail Pelanggan';
+                        }
+                        if ($picsCount > 0) {
+                            $reasons[] = $picsCount.' PIC';
                         }
                         $reasonText = implode(', ', $reasons);
                         $tooltipText = 'Tidak dapat dihapus: Memiliki riwayat '.$reasonText;
@@ -284,6 +300,10 @@ class CustomerController extends Controller
                 'orders' => fn ($q) => $q->withTrashed(),
                 'invoices' => fn ($q) => $q->withTrashed(),
                 'paymentTransactions' => fn ($q) => $q->withTrashed(),
+                'routes' => fn ($q) => $q->withTrashed(),
+                'commissionReports' => fn ($q) => $q->withTrashed(),
+                'details',
+                'pic',
             ]);
 
         if ($request->filled('companyCode')) {

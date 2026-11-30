@@ -259,6 +259,18 @@ class CustomerService
             if ($summary['payments'] > 0) {
                 $details[] = $summary['payments'].' Transaksi Pembayaran';
             }
+            if ($summary['routes'] > 0) {
+                $details[] = $summary['routes'].' Rute';
+            }
+            if ($summary['commission_reports'] > 0) {
+                $details[] = $summary['commission_reports'].' Laporan Komisi';
+            }
+            if ($summary['details'] > 0) {
+                $details[] = $summary['details'].' Detail Pelanggan';
+            }
+            if ($summary['pics'] > 0) {
+                $details[] = $summary['pics'].' PIC';
+            }
             $breakdown = implode(', ', $details);
 
             throw new \DomainException("Customer \"{$data->name}\" ({$data->code}) tidak dapat dihapus karena sudah memiliki riwayat transaksi ({$breakdown}). Data master dilindungi demi integritas operasional dan laporan keuangan.");
