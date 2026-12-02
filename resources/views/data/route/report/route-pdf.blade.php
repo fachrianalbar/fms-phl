@@ -48,7 +48,7 @@
                 <tr>
                     <td class="center">{{ $loop->iteration }}</td>
                     <td>{{ $row->name ?: '-' }}</td>
-                    <td>{{ $row->description ?: '-' }}</td>
+                    <td>{{ $row->material_label ?: '-' }}</td>
                     <td>{{ $row->customer?->name ?? '-' }}</td>
                     <td>{{ $row->originLocation?->name ?? '-' }}</td>
                     <td>{{ $row->destinationLocation?->name ?? '-' }}</td>

@@ -20,12 +20,12 @@ class RouteService
 
     public function findAll()
     {
-        return $this->service->with(['customer', 'originLocation', 'destinationLocation', 'fleetType', 'routeDetail', 'routeType'])->get();
+        return $this->service->with(['customer', 'originLocation', 'destinationLocation', 'fleetType', 'routeDetail', 'routeType', 'material'])->get();
     }
 
     public function datatable()
     {
-        return $this->service->with(['customer', 'originLocation', 'destinationLocation', 'fleetType', 'routeDetail', 'routeType'])
+        return $this->service->with(['customer', 'originLocation', 'destinationLocation', 'fleetType', 'routeDetail', 'routeType', 'material'])
             ->leftJoin('customer', 'customer.code', 'route.customerCode')
             ->leftJoin('location as origin_location', 'origin_location.code', 'route.originLocationCode')
             ->leftJoin('location as destination_location', 'destination_location.code', 'route.destinationLocationCode')
@@ -50,6 +50,7 @@ class RouteService
             'originLocationCode',
             'destinationLocationCode',
             'name',
+            'materialCode',
         ]);
 
         for ($i = 0; $i < count($request->price); $i++) {
@@ -70,6 +71,7 @@ class RouteService
                     'vendorPrice' => 0,
                     'routeTypeCode' => $filtered['routeTypeCode'][$i],
                     'personalVendorPrice' => $personalVendorPrice,
+                    'materialCode' => $filtered['materialCode'][$i] ?? null,
                     'code' => GenerateCode::generateCode('TR', true),
                 ]
             );
@@ -107,7 +109,7 @@ class RouteService
             'price' => $price,
             'routeTypeCode' => $request->routeType,
             'personalVendorPrice' => $personalVendorPrice,
-            'description' => $request->description,
+            'materialCode' => $request->materialCode ?: null,
         ]);
 
         $this->logActivity($title, $this->getById($id), 'After Update');

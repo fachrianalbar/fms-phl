@@ -113,6 +113,18 @@
                                 @endforeach
                             </select>
                         </div>
+
+                        <div class="col-md-6 position-relative">
+                            <label class="form-label" for="materialCode">Material</label>
+                            <select class="js-example-basic-single" name="materialCode" id="materialCode">
+                                <option selected="" value="">{{ __('general.choose') }}...</option>
+                                @foreach ($material as $item)
+                                    <option value="{{ $item->code }}">
+                                        {{ $item->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
 
                     <div class="row mt-4">
@@ -167,6 +179,7 @@
                                         <th style="max-width: 100px;">{{ __('menu_route.load_type') }}</th>
                                         <th>{{ __('menu_route.origin') }}</th>
                                         <th>{{ __('menu_route.destination') }}</th>
+                                        <th>Material</th>
                                         <th style="min-width: 200px;">{{ __('menu_route.price') }}</th>
                                         <th style="min-width: 200px;">{{ __('menu_route.personal_vendor_price') }}</th>
                                     </tr>
@@ -273,17 +286,20 @@
             let routeTypeCode = document.getElementById('routeType');
             let originLocationCode = document.getElementById('originLocationCode');
             let destinationLocationCode = document.getElementById('destinationLocationCode');
+            let materialCode = document.getElementById('materialCode');
 
             let customer = customerCode.options[customerCode.selectedIndex].text;
             let routeType = routeTypeCode.options[routeTypeCode.selectedIndex].text;
             let origin = originLocationCode.options[originLocationCode.selectedIndex].text;
             let destination = destinationLocationCode.options[destinationLocationCode.selectedIndex].text;
+            let material = materialCode.value ? materialCode.options[materialCode.selectedIndex].text : '-';
 
             let nameValue = name.value;
             let customerValue = customerCode.options[customerCode.selectedIndex].value;
             let routeTypeValue = routeTypeCode.options[routeTypeCode.selectedIndex].value;
             let originValue = originLocationCode.options[originLocationCode.selectedIndex].value;
             let destinationValue = destinationLocationCode.options[destinationLocationCode.selectedIndex].value;
+            let materialValue = materialCode.value;
 
             // Check if any input is empty
             if (!validateFormInputs(name, customerCode, routeTypeCode, originLocationCode, destinationLocationCode)) {
@@ -325,10 +341,12 @@
                 routeType: routeType,
                 origin: origin,
                 destination: destination,
+                material: material,
                 customerValue: customerValue,
                 routeTypeValue: routeTypeValue,
                 originValue: originValue,
                 destinationValue: destinationValue,
+                materialValue: materialValue,
                 price: '',
                 personalVendorPrice: ''
             });
@@ -373,6 +391,10 @@
                     <td>
                         <input type="hidden" name="destinationLocationCode[]" value="${route.destinationValue}">
                         ${route.destination}
+                    </td>
+                    <td>
+                        <input type="hidden" name="materialCode[]" value="${route.materialValue}">
+                        ${route.material}
                     </td>
                     <td>
                         <input type="text" class="form-control" name="price[]" id="price-${index}" value="${route.price}" oninput="updatePrice(${index}, 'price', this.value); formatAngka(this)" required>

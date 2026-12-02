@@ -5,6 +5,7 @@ namespace App\Models\Data;
 use App\Models\Master\Customer;
 use App\Models\Master\FleetType;
 use App\Models\Master\Location;
+use App\Models\Master\Material;
 use App\Models\Master\RouteType;
 use App\Traits\Uuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,7 @@ class Route extends Model
         'personalVendorPrice',
         'routeTypeCode',
         'description',
+        'materialCode',
     ];
 
     protected $casts = [
@@ -72,5 +74,19 @@ class Route extends Model
     public function routePriceExternal()
     {
         return $this->hasMany(\App\Models\Data\RoutePriceExternal::class, 'route_id', 'id');
+    }
+
+    public function material()
+    {
+        return $this->belongsTo(Material::class, 'materialCode', 'code');
+    }
+
+    /**
+     * Keterangan rute yang ditampilkan: nama material dari Master Material,
+     * fallback ke teks keterangan lama (description) bila belum terpetakan.
+     */
+    public function getMaterialLabelAttribute(): ?string
+    {
+        return $this->material?->name ?? $this->description;
     }
 }

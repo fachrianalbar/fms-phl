@@ -14,6 +14,7 @@ use App\Services\Master\CostComponentService;
 use App\Services\Master\CustomerService;
 use App\Services\Master\FleetTypeService;
 use App\Services\Master\LocationService;
+use App\Services\Master\MaterialService;
 use App\Services\Master\RouteTypeService;
 use App\Services\MenuService;
 use App\Traits\RendersPdf;
@@ -45,6 +46,8 @@ class RouteController extends Controller
 
     protected $routeTypeSvc;
 
+    protected $materialSvc;
+
     public function __construct(
         RouteService $routeSvc,
         CustomerService $customerSvc,
@@ -52,6 +55,7 @@ class RouteController extends Controller
         FleetTypeService $fleetTypeSvc,
         CostComponentService $costComponentSvc,
         RouteTypeService $routeTypeSvc,
+        MaterialService $materialSvc,
         MenuService $menuSvc
     ) {
         $this->service = $routeSvc;
@@ -65,6 +69,7 @@ class RouteController extends Controller
         $this->fleetTypeSvc = $fleetTypeSvc;
         $this->costComponentSvc = $costComponentSvc;
         $this->routeTypeSvc = $routeTypeSvc;
+        $this->materialSvc = $materialSvc;
     }
 
     /**
@@ -95,6 +100,7 @@ class RouteController extends Controller
         $type = $this->fleetTypeSvc->findAll();
         $routeType = $this->routeTypeSvc->findAll();
         $location = $this->locationSvc->findAll();
+        $material = $this->materialSvc->findAll();
 
         return view($this->view . 'create')
             ->with('view', $this->view)
@@ -102,6 +108,7 @@ class RouteController extends Controller
             ->with('customer', $customer)
             ->with('location', $location)
             ->with('routeType', $routeType)
+            ->with('material', $material)
             ->with('type', $type);
     }
 
@@ -125,6 +132,8 @@ class RouteController extends Controller
             'price.*' => 'required|numeric|min:0',
             'personalVendorPrice' => 'required|array|min:1',
             'personalVendorPrice.*' => 'required|numeric|min:0',
+            'materialCode' => 'nullable|array',
+            'materialCode.*' => 'nullable|string|exists:material,code',
         ]);
         if ($validator->fails()) {
             return redirect()->back()->withInput()->with('fail', $validator->errors()->all()[0]);
@@ -178,6 +187,7 @@ class RouteController extends Controller
         $location = $this->locationSvc->findAll();
         $component = $this->costComponentSvc->findAll();
         $routeType = $this->routeTypeSvc->findAll();
+        $material = $this->materialSvc->findAll();
 
         return view($this->view . 'edit')
             ->with('view', $this->view)
@@ -186,6 +196,7 @@ class RouteController extends Controller
             ->with('type', $type)
             ->with('location', $location)
             ->with('component', $component)
+            ->with('material', $material)
             ->with('routeType', $routeType)
             ->with('componentType', CostComponentType::cases())
             ->with('data', $data);
@@ -210,6 +221,7 @@ class RouteController extends Controller
             // 'fleetTypeCode' => 'required',
             'price' => 'required|numeric|min:0',
             'personalVendorPrice' => 'required|numeric|min:0|lte:price',
+            'materialCode' => 'nullable|string|exists:material,code',
         ]);
 
         if ($validator->fails()) {
@@ -310,6 +322,15 @@ class RouteController extends Controller
                 })
                 ->editColumn('customer.name', function ($row) {
                     return $row->customer ? $row->customer->name : '';
+                })
+                ->editColumn('description', function ($row) {
+                    return $row->material_label ?: '-';
+                })
+                ->filterColumn('description', function ($query, $keyword) {
+                    $query->where(function ($q) use ($keyword) {
+                        $q->where('route.description', 'like', "%{$keyword}%")
+                            ->orWhereHas('material', fn ($m) => $m->where('name', 'like', "%{$keyword}%"));
+                    });
                 })
                 ->addColumn('action', function ($row) {
                     $btn = '<div class="d-inline-flex gap-1 flex-wrap">

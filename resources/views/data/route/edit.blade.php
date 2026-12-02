@@ -165,10 +165,20 @@
 
                     <div class="row mt-4">
                         <div class="col-md-6">
-                            <label class="form-label" for="description">{{ __('menu_route.description') }}
-                            </label>
-                            <input class="form-control" name="description" id="description" type="text"
-                                placeholder="{{ __('menu_route.description') }}" value="{{ $data->description }}">
+                            <label class="form-label" for="materialCode">Material</label>
+                            <select class="js-example-basic-single" name="materialCode" id="materialCode">
+                                <option value="">{{ __('general.choose') }}...</option>
+                                @foreach ($material as $item)
+                                    <option value="{{ $item->code }}"
+                                        {{ $data->materialCode === $item->code ? 'selected' : '' }}>
+                                        {{ $item->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @if (! $data->materialCode && $data->description)
+                                <div class="form-text">Keterangan lama: {{ $data->description }} — pilih material
+                                    untuk memetakannya ke Master Material.</div>
+                            @endif
                         </div>
                     </div>
 
@@ -236,7 +246,7 @@
 
 
         function deleteCostComponent(uuid) {
-            var url = '{{ route('data.route-detail.index') }}/' + uuid;
+            var url = '{{ route('data.route-detail.destroy', '__UUID__') }}'.replace('__UUID__', uuid);
             $('#delete-form').attr('action', url);
 
             swal({

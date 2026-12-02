@@ -53,6 +53,7 @@ class FreightRateReportController extends Controller
         return DataTables::of($query)
             ->addIndexColumn()
             ->editColumn('customerName', fn ($row) => $row->customerName ?: '-')
+            ->editColumn('materialName', fn ($row) => $row->materialName ?: '-')
             ->editColumn('originName', fn ($row) => $row->originName ?: '-')
             ->editColumn('destinationName', fn ($row) => $row->destinationName ?: '-')
             ->editColumn('inputDate', fn ($row) => $row->inputDate ? Carbon::parse($row->inputDate)->format('d-m-Y') : '-')
@@ -61,6 +62,12 @@ class FreightRateReportController extends Controller
             ->editColumn('vendorName', fn ($row) => $row->vendorName ?: '-')
             ->editColumn('externalVendorPrice', fn ($row) => 'Rp '.number_format((float) $row->externalVendorPrice, 0, ',', '.'))
             ->filterColumn('customerName', fn (Builder $q, $keyword) => $q->where('customer.name', 'like', "%{$keyword}%"))
+            ->filterColumn('materialName', function (Builder $q, $keyword) {
+                $q->where(function (Builder $w) use ($keyword) {
+                    $w->where('material.name', 'like', "%{$keyword}%")
+                        ->orWhere('route.description', 'like', "%{$keyword}%");
+                });
+            })
             ->filterColumn('originName', fn (Builder $q, $keyword) => $q->where('origin_loc.name', 'like', "%{$keyword}%"))
             ->filterColumn('destinationName', fn (Builder $q, $keyword) => $q->where('dest_loc.name', 'like', "%{$keyword}%"))
             ->filterColumn('inputDate', fn (Builder $q, $keyword) => $q->whereRaw('DATE_FORMAT('.self::INPUT_DATE_EXPR.", '%d-%m-%Y') LIKE ?", ["%{$keyword}%"]))
@@ -76,6 +83,7 @@ class FreightRateReportController extends Controller
             })
             ->filterColumn('externalVendorPrice', fn (Builder $q, $keyword) => $this->filterNumeric($q, 'COALESCE(rpe.amount, 0)', $keyword))
             ->orderColumn('customerName', 'customer.name $1')
+            ->orderColumn('materialName', 'COALESCE(material.name, route.description) $1')
             ->orderColumn('originName', 'origin_loc.name $1')
             ->orderColumn('destinationName', 'dest_loc.name $1')
             ->orderColumn('inputDate', 'inputDate $1')
@@ -153,6 +161,7 @@ class FreightRateReportController extends Controller
                 'route.id',
                 'route.code',
                 'customer.name as customerName',
+                DB::raw('COALESCE(material.name, route.description) as materialName'),
                 'origin_loc.name as originName',
                 'dest_loc.name as destinationName',
                 DB::raw(self::INPUT_DATE_EXPR.' as inputDate'),
@@ -164,6 +173,10 @@ class FreightRateReportController extends Controller
             ->leftJoin('customer', function (JoinClause $join) {
                 $join->on('customer.code', '=', 'route.customerCode')
                     ->whereNull('customer.deleted_at');
+            })
+            ->leftJoin('material', function (JoinClause $join) {
+                $join->on('material.code', '=', 'route.materialCode')
+                    ->whereNull('material.deleted_at');
             })
             ->leftJoin('location as origin_loc', function (JoinClause $join) {
                 $join->on('origin_loc.code', '=', 'route.originLocationCode')

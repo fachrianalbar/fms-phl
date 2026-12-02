@@ -50,7 +50,7 @@ class RouteExport implements FromCollection, ShouldAutoSize, WithHeadings, WithM
             $this->rowNumber,
             $row->code ?: '-',
             $row->name ?: '-',
-            $row->description ?: '-',
+            $row->material_label ?: '-',
             $row->customer?->name ?? '-',
             $row->originLocation?->name ?? '-',
             $row->destinationLocation?->name ?? '-',

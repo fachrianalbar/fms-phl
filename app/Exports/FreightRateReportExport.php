@@ -43,6 +43,7 @@ class FreightRateReportExport implements FromCollection, ShouldAutoSize, WithCol
         return [
             'No',
             'Pabrik',
+            'Material',
             'Asal',
             'Tujuan',
             'Tgl Input',
@@ -60,6 +61,7 @@ class FreightRateReportExport implements FromCollection, ShouldAutoSize, WithCol
         return [
             $this->rowNumber,
             $row->customerName ?: '-',
+            $row->materialName ?: '-',
             $row->originName ?: '-',
             $row->destinationName ?: '-',
             $row->inputDate ? Carbon::parse($row->inputDate)->format('d-m-Y') : '-',
@@ -73,9 +75,9 @@ class FreightRateReportExport implements FromCollection, ShouldAutoSize, WithCol
     public function columnFormats(): array
     {
         return [
-            'F' => '#,##0',
             'G' => '#,##0',
-            'I' => '#,##0',
+            'H' => '#,##0',
+            'J' => '#,##0',
         ];
     }
 

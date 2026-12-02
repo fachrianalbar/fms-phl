@@ -155,7 +155,7 @@
                                                 ($data->route?->originLocation?->name ?? '') .
                                                 ($data->route?->destinationLocation?->name ? ' - ' . $data->route->destinationLocation->name : '') .
                                                 ') - ' .
-                                                ($data->route?->description ?? '')
+                                                ($data->route?->material_label ?? '')
                                             : '' }}">
 
                                 </div>

@@ -96,8 +96,9 @@
             <thead>
                 <tr>
                     <th style="width: 4%;">No</th>
-                    <th style="width: 16%;">Pabrik</th>
-                    <th style="width: 13%;">Asal</th>
+                    <th style="width: 14%;">Pabrik</th>
+                    <th style="width: 12%;">Material</th>
+                    <th style="width: 12%;">Asal</th>
                     <th style="width: 13%;">Tujuan</th>
                     <th style="width: 8%;">Tgl Input</th>
                     <th style="width: 11%;">Harga Pabrik</th>
@@ -111,6 +112,7 @@
                     <tr>
                         <td class="text-center">{{ $loop->iteration }}</td>
                         <td class="text-left">{{ $row->customerName ?: '-' }}</td>
+                        <td class="text-left">{{ $row->materialName ?: '-' }}</td>
                         <td class="text-left">{{ $row->originName ?: '-' }}</td>
                         <td class="text-left">{{ $row->destinationName ?: '-' }}</td>
                         <td class="text-center">{{ $row->inputDate ? \Carbon\Carbon::parse($row->inputDate)->format('d-m-Y') : '-' }}</td>
@@ -121,7 +123,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="text-center">Tidak ada data ongkos angkut</td>
+                        <td colspan="10" class="text-center">Tidak ada data ongkos angkut</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -126,6 +126,7 @@
                             <tr>
                                 <th class="text-center">No</th>
                                 <th>Pabrik</th>
+                                <th>Material</th>
                                 <th>Asal</th>
                                 <th>Tujuan</th>
                                 <th class="text-center">Tgl Input</th>
@@ -175,6 +176,7 @@
                 columns: [
                     { data: 'DT_RowIndex', className: 'text-center', orderable: false, searchable: false },
                     { data: 'customerName', className: 'fw-semibold text-dark' },
+                    { data: 'materialName' },
                     { data: 'originName' },
                     { data: 'destinationName' },
                     { data: 'inputDate', className: 'text-center font-monospace' },
