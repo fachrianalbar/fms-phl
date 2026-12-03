@@ -20,6 +20,7 @@ class OverallReportService
             ->with([
                 'customer.company',
                 'material',
+                'route.material',
                 'route.originLocation',
                 'route.destinationLocation',
                 'fleet.company',
@@ -52,22 +53,27 @@ class OverallReportService
         }
 
         if ($filters['factoryStatus'] === 'paid') {
-            $query->whereHas('invoiceDetail.invoice', fn (Builder $q) => $q->where('status', Invoice::STATUS_FULL));
+            $query->where(function (Builder $q) {
+                $q->whereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('status', Invoice::STATUS_FULL))
+                    ->orWhere(function (Builder $direct) {
+                        $direct->whereDoesntHave('invoiceDetail.invoice')
+                            ->whereHas('orderPayment', fn (Builder $op) => $op->where('status', 1));
+                    });
+            });
         } elseif ($filters['factoryStatus'] === 'unpaid') {
             $query->where(function (Builder $q) {
-                $q->whereDoesntHave('invoiceDetail.invoice')
-                    ->orWhereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('status', '<>', Invoice::STATUS_FULL));
+                $q->whereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('status', '<>', Invoice::STATUS_FULL))
+                    ->orWhere(function (Builder $direct) {
+                        $direct->whereDoesntHave('invoiceDetail.invoice')
+                            ->whereDoesntHave('orderPayment', fn (Builder $op) => $op->where('status', 1));
+                    });
             });
         }
 
         if ($filters['vendorStatus'] === 'paid') {
-            $query->where(function (Builder $q) {
-                $q->whereHas('vendorPayments', fn (Builder $vp) => $vp->where('payment_status', 'paid'))
-                    ->orWhereHas('orderPayment', fn (Builder $op) => $op->where('status', 2));
-            });
+            $query->whereHas('vendorPayments', fn (Builder $vp) => $vp->where('payment_status', 'paid'));
         } elseif ($filters['vendorStatus'] === 'unpaid') {
-            $query->whereDoesntHave('vendorPayments', fn (Builder $vp) => $vp->where('payment_status', 'paid'))
-                ->whereDoesntHave('orderPayment', fn (Builder $op) => $op->where('status', 2));
+            $query->whereDoesntHave('vendorPayments', fn (Builder $vp) => $vp->where('payment_status', 'paid'));
         }
 
         return $query;
@@ -84,7 +90,7 @@ class OverallReportService
         $orderDate = $order->orderDate ? Carbon::parse($order->orderDate)->format('d-m-Y') : '-';
         $plateNumber = $order->plateNumber ?: ($order->fleet?->plateNumber ?? '-');
         $customerName = $order->customer?->name ?? '-';
-        $materialName = $order->material?->name ?? '-';
+        $materialName = $order->material?->name ?? ($order->route?->material_label ?: '-');
         $origin = $order->route?->originLocation?->name ?? '-';
         $destination = $order->route?->destinationLocation?->name ?? '-';
         $fleetOwner = $order->fleet?->company?->name ?? '-';
@@ -110,6 +116,27 @@ class OverallReportService
         $factoryDp = 0.0;
         $factoryPaymentDate = '-';
         $factoryPaid = false;
+
+        if (! $invoice && $order->orderPayment) {
+            // Pembayaran Langsung (customer non-invoice): blok pabrik membaca nota pembayaran langsung.
+            $direct = $order->orderPayment;
+            $factoryAmount = (float) ($direct->cost ?? 0) + (float) ($direct->additional_cost ?? 0);
+            $factoryTax = (float) ($direct->pph ?? 0);
+            $factoryClaim = (float) ($direct->claim ?? 0);
+            $factoryTotal = $factoryAmount - $factoryTax - $factoryClaim;
+            $factoryInvoiceNo = $direct->nota_number ?: ($direct->code ?: '-');
+            $factoryPaid = (int) $direct->status === 1;
+
+            $histories = $direct->paymentHistory->sortBy('date')->values();
+            $lastPayDate = $histories->max('date');
+            $factoryPaymentDate = $lastPayDate ? Carbon::parse($lastPayDate)->format('d-m-Y') : '-';
+
+            if (! $factoryPaid) {
+                $factoryDp = (float) $histories->sum('nominal');
+            } elseif ($histories->count() > 1) {
+                $factoryDp = (float) $histories->slice(0, -1)->sum('nominal');
+            }
+        }
 
         if ($invoice) {
             $payments = $invoice->payments->sortBy('paymentDate')->values();
@@ -184,7 +211,6 @@ class OverallReportService
         $vendorReturnDate = $order->returnDate ? Carbon::parse($order->returnDate)->format('d-m-Y') : '-';
 
         $vendorPayment = $order->vendorPayments->first();
-        $orderPayment = $order->orderPayment;
 
         if ($vendorPayment) {
             $vendorAmount = (float) ($vendorPayment->amount ?? 0);
@@ -202,27 +228,6 @@ class OverallReportService
                 $vendorDp = (float) ($vendorPayment->paid_amount ?? $histories->sum('amount'));
             } elseif ($histories->count() > 1) {
                 $vendorDp = (float) $histories->slice(0, -1)->sum('amount');
-            } else {
-                $vendorDp = 0.0;
-            }
-
-            $vendorStatus = $vendorPaid ? 'Lunas' : 'Belum Lunas';
-        } elseif ($orderPayment) {
-            $vendorAmount = (float) ($orderPayment->cost ?? 0) + (float) ($orderPayment->additional_cost ?? 0);
-            $vendorTax = (float) ($orderPayment->pph ?? 0);
-            $vendorClaim = (float) ($orderPayment->claim ?? 0);
-            $vendorTotal = (float) ($orderPayment->total ?: ($vendorAmount - $vendorTax - $vendorClaim));
-            $vendorNotaNo = $orderPayment->nota_number ?: ($orderPayment->code ?: '-');
-            $vendorPaid = (int) $orderPayment->status === 2;
-
-            $histories = $orderPayment->paymentHistory->sortBy('date')->values();
-            $lastVendorDate = $histories->max('date');
-            $vendorPaymentDate = $lastVendorDate ? Carbon::parse($lastVendorDate)->format('d-m-Y') : '-';
-
-            if (! $vendorPaid) {
-                $vendorDp = (float) $histories->sum('nominal');
-            } elseif ($histories->count() > 1) {
-                $vendorDp = (float) $histories->slice(0, -1)->sum('nominal');
             } else {
                 $vendorDp = 0.0;
             }
