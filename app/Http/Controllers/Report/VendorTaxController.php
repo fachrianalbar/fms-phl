@@ -100,9 +100,9 @@ class VendorTaxController extends Controller
             ->filterColumn('dpp', fn (Builder $q, $k) => $this->filterNumeric($q, 'COALESCE(vendor_payment.amount, 0)', $k))
             ->filterColumn('tax_invoice_number', fn (Builder $q, $k) => $q->where('vendor_payment.tax_invoice_number', 'like', "%{$k}%"))
             ->filterColumn('lastPaymentDate', fn (Builder $q, $k) => $this->filterDate($q, 'vph.lastPaymentDate', $k))
-            ->filterColumn('withholding_tax_number', fn (Builder $q, $k) => $q->where('vendor_payment.withholding_tax_number', 'like', "%{$k}%"))
-            ->filterColumn('withholding_tax_amount', fn (Builder $q, $k) => $this->filterNumeric($q, 'COALESCE(vendor_payment.withholding_tax_amount, 0)', $k))
-            ->filterColumn('withholding_tax_date', fn (Builder $q, $k) => $this->filterDate($q, 'vendor_payment.withholding_tax_date', $k))
+            ->filterColumn('withholding_tax_number', fn (Builder $q, $k) => $q->whereRaw('COALESCE(vp_tax.withholding_tax_number, vendor_payment.withholding_tax_number) LIKE ?', ["%{$k}%"]))
+            ->filterColumn('withholding_tax_amount', fn (Builder $q, $k) => $this->filterNumeric($q, 'COALESCE(vp_tax.withholding_tax_amount, vendor_payment.withholding_tax_amount, 0)', $k))
+            ->filterColumn('withholding_tax_date', fn (Builder $q, $k) => $this->filterDate($q, 'COALESCE(vp_tax.withholding_tax_date, vendor_payment.withholding_tax_date)', $k))
             ->orderColumn('notaDate', 'notaDate $1')
             ->orderColumn('npwp', 'fleet_company.npwp $1')
             ->orderColumn('vendorName', 'fleet_company.name $1')
@@ -115,9 +115,9 @@ class VendorTaxController extends Controller
             ->orderColumn('dpp', 'vendor_payment.amount $1')
             ->orderColumn('tax_invoice_number', 'vendor_payment.tax_invoice_number $1')
             ->orderColumn('lastPaymentDate', 'vph.lastPaymentDate $1')
-            ->orderColumn('withholding_tax_number', 'vendor_payment.withholding_tax_number $1')
-            ->orderColumn('withholding_tax_amount', 'vendor_payment.withholding_tax_amount $1')
-            ->orderColumn('withholding_tax_date', 'vendor_payment.withholding_tax_date $1')
+            ->orderColumn('withholding_tax_number', 'withholding_tax_number $1')
+            ->orderColumn('withholding_tax_amount', 'withholding_tax_amount $1')
+            ->orderColumn('withholding_tax_date', 'withholding_tax_date $1')
             ->rawColumns(['action'])
             ->toJson();
     }
@@ -201,6 +201,21 @@ class VendorTaxController extends Controller
             ->whereNull('deleted_at')
             ->groupBy('vendor_payment_id');
 
+        // Bukti potong dari data Potongan Pajak Vendor (header + detail nota).
+        $taxAggSub = DB::table('vendor_tax_deduction_detail as vtdd')
+            ->join('vendor_tax_deduction as vtd', function (JoinClause $join) {
+                $join->on('vtd.code', '=', 'vtdd.vendorTaxDeductionCode')
+                    ->whereNull('vtd.deleted_at');
+            })
+            ->whereNull('vtdd.deleted_at')
+            ->groupBy('vtdd.vendorPaymentId')
+            ->select([
+                'vtdd.vendorPaymentId',
+                DB::raw('MAX(vtd.withholding_tax_number) as withholding_tax_number'),
+                DB::raw('COALESCE(MAX(vtdd.pph_amount), MAX(vtd.withholding_tax_amount)) as withholding_tax_amount'),
+                DB::raw('MAX(vtd.withholding_tax_date) as withholding_tax_date'),
+            ]);
+
         $query = VendorPayment::query()
             ->select([
                 'vendor_payment.id',
@@ -216,9 +231,9 @@ class VendorTaxController extends Controller
                 DB::raw('COALESCE(vendor_payment.amount, 0) as dpp'),
                 'vendor_payment.tax_invoice_number',
                 'vph.lastPaymentDate',
-                'vendor_payment.withholding_tax_number',
-                'vendor_payment.withholding_tax_amount',
-                'vendor_payment.withholding_tax_date',
+                DB::raw('COALESCE(vp_tax.withholding_tax_number, vendor_payment.withholding_tax_number) as withholding_tax_number'),
+                DB::raw('COALESCE(vp_tax.withholding_tax_amount, vendor_payment.withholding_tax_amount) as withholding_tax_amount'),
+                DB::raw('COALESCE(vp_tax.withholding_tax_date, vendor_payment.withholding_tax_date) as withholding_tax_date'),
             ])
             ->leftJoin('order', function (JoinClause $join) {
                 $join->on('order.code', '=', 'vendor_payment.orderCode')
@@ -243,6 +258,7 @@ class VendorTaxController extends Controller
                     DB::raw('vendor_payment.id COLLATE utf8mb4_unicode_ci')
                 );
             })
+            ->leftJoinSub($taxAggSub, 'vp_tax', 'vp_tax.vendorPaymentId', '=', 'vendor_payment.id')
             ->whereNull('vendor_payment.deleted_at');
 
         if ($filters['fleetCompanyCode']) {
@@ -252,12 +268,16 @@ class VendorTaxController extends Controller
         if ($filters['taxStatus'] === 'filled') {
             $query->where(function (Builder $q) {
                 $q->where(fn (Builder $inner) => $inner->whereNotNull('vendor_payment.tax_invoice_number')->where('vendor_payment.tax_invoice_number', '<>', ''))
+                    ->orWhere(fn (Builder $inner) => $inner->whereNotNull('vp_tax.withholding_tax_number')->where('vp_tax.withholding_tax_number', '<>', ''))
                     ->orWhere(fn (Builder $inner) => $inner->whereNotNull('vendor_payment.withholding_tax_number')->where('vendor_payment.withholding_tax_number', '<>', ''));
             });
         } elseif ($filters['taxStatus'] === 'empty') {
             $query->where(function (Builder $q) {
                 $q->whereNull('vendor_payment.tax_invoice_number')
                     ->orWhere('vendor_payment.tax_invoice_number', '');
+            })->where(function (Builder $q) {
+                $q->whereNull('vp_tax.withholding_tax_number')
+                    ->orWhere('vp_tax.withholding_tax_number', '');
             })->where(function (Builder $q) {
                 $q->whereNull('vendor_payment.withholding_tax_number')
                     ->orWhere('vendor_payment.withholding_tax_number', '');

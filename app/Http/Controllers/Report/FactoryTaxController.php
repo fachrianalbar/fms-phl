@@ -111,9 +111,9 @@ class FactoryTaxController extends Controller
             ->filterColumn('ppn', fn (Builder $q, $k) => $this->filterNumeric($q, self::PPN_EXPR, $k))
             ->filterColumn('tax_invoice_number', fn (Builder $q, $k) => $q->where('invoice.tax_invoice_number', 'like', "%{$k}%"))
             ->filterColumn('lastPaymentDate', fn (Builder $q, $k) => $this->filterDate($q, 'inv_pay.lastPaymentDate', $k))
-            ->filterColumn('withholding_tax_number', fn (Builder $q, $k) => $q->where('invoice.withholding_tax_number', 'like', "%{$k}%"))
-            ->filterColumn('withholding_tax_amount', fn (Builder $q, $k) => $this->filterNumeric($q, 'COALESCE(invoice.withholding_tax_amount, 0)', $k))
-            ->filterColumn('withholding_tax_date', fn (Builder $q, $k) => $this->filterDate($q, 'invoice.withholding_tax_date', $k))
+            ->filterColumn('withholding_tax_number', fn (Builder $q, $k) => $q->whereRaw('COALESCE(inv_tax.withholding_tax_number, invoice.withholding_tax_number) LIKE ?', ["%{$k}%"]))
+            ->filterColumn('withholding_tax_amount', fn (Builder $q, $k) => $this->filterNumeric($q, 'COALESCE(inv_tax.withholding_tax_amount, invoice.withholding_tax_amount, 0)', $k))
+            ->filterColumn('withholding_tax_date', fn (Builder $q, $k) => $this->filterDate($q, 'COALESCE(inv_tax.withholding_tax_date, invoice.withholding_tax_date)', $k))
             ->orderColumn('invoiceDate', 'invoice.invoiceDate $1')
             ->orderColumn('npwp', 'customer.npwp $1')
             ->orderColumn('customerName', 'customer.name $1')
@@ -128,9 +128,9 @@ class FactoryTaxController extends Controller
             ->orderColumn('ppn', 'ppn $1')
             ->orderColumn('tax_invoice_number', 'invoice.tax_invoice_number $1')
             ->orderColumn('lastPaymentDate', 'inv_pay.lastPaymentDate $1')
-            ->orderColumn('withholding_tax_number', 'invoice.withholding_tax_number $1')
-            ->orderColumn('withholding_tax_amount', 'invoice.withholding_tax_amount $1')
-            ->orderColumn('withholding_tax_date', 'invoice.withholding_tax_date $1')
+            ->orderColumn('withholding_tax_number', 'withholding_tax_number $1')
+            ->orderColumn('withholding_tax_amount', 'withholding_tax_amount $1')
+            ->orderColumn('withholding_tax_date', 'withholding_tax_date $1')
             ->rawColumns(['action'])
             ->toJson();
     }
@@ -234,6 +234,21 @@ class FactoryTaxController extends Controller
             ->whereNull('deleted_at')
             ->groupBy('invoiceCode');
 
+        // Bukti potong dari data Potongan Pajak (header + detail invoice).
+        $taxAggSub = DB::table('tax_deduction_detail as tdd')
+            ->join('tax_deduction as td', function (JoinClause $join) {
+                $join->on('td.code', '=', 'tdd.taxDeductionCode')
+                    ->whereNull('td.deleted_at');
+            })
+            ->whereNull('tdd.deleted_at')
+            ->groupBy('tdd.invoiceCode')
+            ->select([
+                'tdd.invoiceCode',
+                DB::raw('MAX(td.withholding_tax_number) as withholding_tax_number'),
+                DB::raw('COALESCE(MAX(tdd.pph_amount), MAX(td.withholding_tax_amount)) as withholding_tax_amount'),
+                DB::raw('MAX(td.withholding_tax_date) as withholding_tax_date'),
+            ]);
+
         $query = Invoice::query()
             ->select([
                 'invoice.id',
@@ -253,9 +268,9 @@ class FactoryTaxController extends Controller
                 DB::raw(self::PPN_EXPR.' as ppn'),
                 'invoice.tax_invoice_number',
                 'inv_pay.lastPaymentDate',
-                'invoice.withholding_tax_number',
-                'invoice.withholding_tax_amount',
-                'invoice.withholding_tax_date',
+                DB::raw('COALESCE(inv_tax.withholding_tax_number, invoice.withholding_tax_number) as withholding_tax_number'),
+                DB::raw('COALESCE(inv_tax.withholding_tax_amount, invoice.withholding_tax_amount) as withholding_tax_amount'),
+                DB::raw('COALESCE(inv_tax.withholding_tax_date, invoice.withholding_tax_date) as withholding_tax_date'),
             ])
             ->leftJoin('customer', function (JoinClause $join) {
                 $join->on('customer.code', '=', 'invoice.customerCode')
@@ -263,6 +278,7 @@ class FactoryTaxController extends Controller
             })
             ->leftJoinSub($orderAggSub, 'inv_ord', 'inv_ord.invoiceCode', '=', 'invoice.code')
             ->leftJoinSub($paymentAggSub, 'inv_pay', 'inv_pay.invoiceCode', '=', 'invoice.code')
+            ->leftJoinSub($taxAggSub, 'inv_tax', 'inv_tax.invoiceCode', '=', 'invoice.code')
             ->whereNull('invoice.deleted_at');
 
         if ($filters['customerCode']) {
@@ -272,12 +288,16 @@ class FactoryTaxController extends Controller
         if ($filters['taxStatus'] === 'filled') {
             $query->where(function (Builder $q) {
                 $q->where(fn (Builder $inner) => $inner->whereNotNull('invoice.tax_invoice_number')->where('invoice.tax_invoice_number', '<>', ''))
+                    ->orWhere(fn (Builder $inner) => $inner->whereNotNull('inv_tax.withholding_tax_number')->where('inv_tax.withholding_tax_number', '<>', ''))
                     ->orWhere(fn (Builder $inner) => $inner->whereNotNull('invoice.withholding_tax_number')->where('invoice.withholding_tax_number', '<>', ''));
             });
         } elseif ($filters['taxStatus'] === 'empty') {
             $query->where(function (Builder $q) {
                 $q->whereNull('invoice.tax_invoice_number')
                     ->orWhere('invoice.tax_invoice_number', '');
+            })->where(function (Builder $q) {
+                $q->whereNull('inv_tax.withholding_tax_number')
+                    ->orWhere('inv_tax.withholding_tax_number', '');
             })->where(function (Builder $q) {
                 $q->whereNull('invoice.withholding_tax_number')
                     ->orWhere('invoice.withholding_tax_number', '');

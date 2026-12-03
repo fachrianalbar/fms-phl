@@ -131,6 +131,8 @@ class MenuSeeder extends Seeder
         ['code' => 'FREIGHT_RATE_REPORT', 'name' => 'Freight Rate List', 'nama' => 'Daftar Ongkos Angkut', 'parentCode' => 'REPORT', 'url' => 'report/freight-rates', 'sort' => 13],
         ['code' => 'ITEM_PRICE_REPORT', 'name' => 'Item Price List', 'nama' => 'Daftar Harga Barang', 'parentCode' => 'REPORT', 'url' => 'report/item-prices', 'sort' => 14],
         ['code' => 'DRIVER_LIST_REPORT', 'name' => 'Driver List', 'nama' => 'Daftar Supir', 'parentCode' => 'REPORT', 'url' => 'report/drivers', 'sort' => 15],
+        ['code' => 'TAX_DEDUCTION', 'name' => 'Tax Deduction', 'nama' => 'Potongan Pajak', 'parentCode' => 'REPORT', 'url' => 'report/tax-deduction', 'sort' => 16],
+        ['code' => 'VENDOR_TAX_DEDUCTION', 'name' => 'Vendor Tax Deduction', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'REPORT', 'url' => 'report/vendor-tax-deduction', 'sort' => 17],
 
         // ── ADMINISTRATOR ─────────────────────────────────────────────────
         ['code' => 'USER', 'name' => 'User', 'nama' => 'Pengguna', 'parentCode' => 'ADMINISTRATOR', 'url' => 'administrator/user', 'sort' => 1],

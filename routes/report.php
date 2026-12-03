@@ -4,6 +4,8 @@ use App\Http\Controllers\Report\CommissionReportController;
 use App\Http\Controllers\Report\DriverReportController;
 use App\Http\Controllers\Report\DriverSalaryController;
 use App\Http\Controllers\Report\FactoryTaxController;
+use App\Http\Controllers\Report\TaxDeductionController;
+use App\Http\Controllers\Report\VendorTaxDeductionController;
 use App\Http\Controllers\Report\FreightRateReportController;
 use App\Http\Controllers\Report\ItemPriceReportController;
 use App\Http\Controllers\Report\MaintenancePerCompanyController;
@@ -96,6 +98,14 @@ Route::prefix('report')->name('report.')->group(function () {
     Route::get('excel-vendor-tax', [VendorTaxController::class, 'exportExcel'])->name('vendor-tax.excel');
     Route::get('pdf-vendor-tax', [VendorTaxController::class, 'exportPdf'])->name('vendor-tax.pdf');
 
+    Route::get('tax-deduction/invoices', [TaxDeductionController::class, 'invoices'])->name('tax-deduction.invoices');
+    Route::get('tax-deduction/{id}/file', [TaxDeductionController::class, 'file'])->name('tax-deduction.file');
+    Route::resource('tax-deduction', TaxDeductionController::class)->names('tax-deduction');
+
+    Route::get('vendor-tax-deduction/notas', [VendorTaxDeductionController::class, 'notas'])->name('vendor-tax-deduction.notas');
+    Route::get('vendor-tax-deduction/{id}/file', [VendorTaxDeductionController::class, 'file'])->name('vendor-tax-deduction.file');
+    Route::resource('vendor-tax-deduction', VendorTaxDeductionController::class)->names('vendor-tax-deduction');
+
     Route::get('overall', [OverallReportController::class, 'index'])->name('overall.index');
     Route::get('excel-overall', [OverallReportController::class, 'exportExcel'])->name('overall.excel');
     Route::get('pdf-overall', [OverallReportController::class, 'exportPdf'])->name('overall.pdf');
@@ -128,6 +138,8 @@ Route::prefix('datatable')->name('dt.')->group(function () {
     Route::get('report-item-prices', [ItemPriceReportController::class, 'datatable'])->name('report-item-prices');
     Route::get('report-factory-tax', [FactoryTaxController::class, 'datatable'])->name('report-factory-tax');
     Route::get('report-vendor-tax', [VendorTaxController::class, 'datatable'])->name('report-vendor-tax');
+    Route::get('report-tax-deduction', [TaxDeductionController::class, 'datatable'])->name('report-tax-deduction');
+    Route::get('report-vendor-tax-deduction', [VendorTaxDeductionController::class, 'datatable'])->name('report-vendor-tax-deduction');
     Route::get('report-overall', [OverallReportController::class, 'datatable'])->name('report-overall');
     Route::get('report-overall-totals', [OverallReportController::class, 'totals'])->name('report-overall-totals');
 });
