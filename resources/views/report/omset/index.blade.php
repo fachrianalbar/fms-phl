@@ -329,7 +329,7 @@
                                     </div>
                                     <div class="col-xl-3 col-md-6">
                                         <label class="filter-label" for="fleetCategory">Tipe Armada</label>
-                                        <select id="fleetCategory" name="fleetCategory" class="form-select">
+                                        <select id="fleetCategory" name="fleetCategory" class="form-select select2-filter">
                                             <option value="">Semua Tipe</option>
                                             <option value="Internal">Internal</option>
                                             <option value="External">External</option>
@@ -374,7 +374,7 @@
                                     </div>
                                     <div class="col-xl-2 col-md-4">
                                         <label class="filter-label" for="orderStatus">Status Order</label>
-                                        <select id="orderStatus" name="orderStatus" class="form-select">
+                                        <select id="orderStatus" name="orderStatus" class="form-select select2-filter">
                                             <option value="">Semua Status</option>
                                             @foreach ($orderStatuses as $st)
                                                 <option value="{{ $st->code }}">{{ $st->name }}</option>
@@ -383,7 +383,7 @@
                                     </div>
                                     <div class="col-xl-2 col-md-4">
                                         <label class="filter-label" for="paymentStatus">Status Pembayaran</label>
-                                        <select id="paymentStatus" name="paymentStatus" class="form-select">
+                                        <select id="paymentStatus" name="paymentStatus" class="form-select select2-filter">
                                             <option value="">Semua Status</option>
                                             <option value="paid">Lunas</option>
                                             <option value="partial">DP / Sebagian</option>

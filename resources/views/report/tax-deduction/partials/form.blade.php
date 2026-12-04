@@ -136,6 +136,9 @@
 
 @push('script')
     <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            $("#customerCode").select2({ width: "100%", placeholder: "Pilih" });
+        });
         $(document).ready(function() {
             const invoicesUrl = "{{ route('report.tax-deduction.invoices') }}";
             const selectedCodes = @json(array_values((array) $selectedCodes));

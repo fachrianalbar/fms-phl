@@ -3,6 +3,8 @@
 <script src="{{ asset('assets/libs/datatables.net-responsive/js/dataTables.responsive.min.js') }}"></script>
 <script src="{{ asset('assets/libs/datatables.net-responsive-bs5/js/responsive.bootstrap5.min.js') }}"></script>
 <script src="{{ asset('assets/js/select2/select2.full.min.js') }}"></script>
+<script src="{{ asset('assets/js/helper.js') }}"></script>
+
 <script src="{{ asset('assets/libs/flatpickr/flatpickr.min.js') }}"></script>
 <script>
     /**
@@ -78,4 +80,25 @@
             processing: '<div class="spinner-border spinner-border-sm text-primary" role="status"></div> Memuat data...'
         };
     };
+
+    // Format ribuan (xxx.xxx.xxx) untuk semua input nominal .rupiah-input di halaman laporan
+    function formatRupiahInputs(scope) {
+        $(scope).find('.rupiah-input').each(function() {
+            if (this.value !== '' && this.value !== null) formatAngka(this);
+        });
+    }
+    $(document).on('input', '.rupiah-input', function() { formatAngka(this); });
+    $(document).on('shown.bs.modal', '.modal', function() { formatRupiahInputs(this); });
+    $(function() { formatRupiahInputs(document); });
+    document.addEventListener('submit', function(e) {
+        e.target.querySelectorAll('.rupiah-input').forEach(function(el) {
+            let v = String(el.value).trim();
+            if (v.includes(',')) {
+                v = v.replace(/\./g, '').replace(',', '.');
+            } else if (/^-?\d{1,3}(\.\d{3})+$/.test(v)) {
+                v = v.replace(/\./g, '');
+            }
+            el.value = v;
+        });
+    }, true);
 </script>

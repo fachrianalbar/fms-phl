@@ -910,4 +910,17 @@
     'syncRouteName' => 'direct-payment.order.sync-nota',
     'partyNameKey' => 'customer_name',
 ])
+
+<script>
+    $(document).ready(function() {
+        $('#userBankCode').select2({
+            dropdownParent: $('#payment-modal'),
+            width: '100%',
+        });
+        $('#notaUserBankCode').select2({
+            dropdownParent: $('#nota-modal'),
+            width: '100%',
+        });
+    });
+</script>
 @endpush

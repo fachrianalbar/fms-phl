@@ -17,6 +17,8 @@
     href="{{ asset('assets/libs/datatables.net-select-bs5/css/select.bootstrap5.min.css') }}">
 
 <link rel="stylesheet" type="text/css" href="{{ asset('assets/css/vendors/sweetalert2.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ asset('assets/css/vendors/select2.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ asset('assets/css/custom-select2.css') }}">
 @endpush
 
 @section('content')
@@ -172,6 +174,7 @@
 
 @push('script')
 <script src="{{ asset('assets/libs/datatables.net/js/jquery.dataTables.min.js') }}"></script>
+<script src="{{ asset('assets/js/select2/select2.full.min.js') }}"></script>
 
 <!-- dataTables.bootstrap5 -->
 <script src="{{ asset('assets/libs/datatables.net-bs5/js/dataTables.bootstrap5.min.js') }}"></script>
@@ -575,5 +578,15 @@
         });
     });
     @endif
+</script>
+
+<script>
+    $(document).ready(function() {
+        $('#userBankCode').select2({
+            width: '100%',
+            dropdownParent: $('#paymentModal'),
+            placeholder: 'Pilih Bank'
+        });
+    });
 </script>
 @endpush

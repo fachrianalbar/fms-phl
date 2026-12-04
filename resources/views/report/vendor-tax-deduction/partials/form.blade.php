@@ -136,6 +136,9 @@
 
 @push('script')
     <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            $("#fleetCompanyCode").select2({ width: "100%", placeholder: "Pilih" });
+        });
         $(document).ready(function() {
             const notasUrl = "{{ route('report.vendor-tax-deduction.notas') }}";
             const selectedCodes = @json(array_values((array) $selectedCodes));

@@ -390,7 +390,7 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
                                     <input type="hidden" name="pphBaseType" value="{{ $pphBaseType }}">
                                 @endif
                                 <label class="form-label fw-semibold text-dark fs-13" for="pphBaseType">Basis Perhitungan PPh 23</label>
-                                <select class="form-select" name="pphBaseType" id="pphBaseType" required {{ $taxLocked ? 'disabled' : '' }}>
+                                <select class="form-select js-example-basic-single" name="pphBaseType" id="pphBaseType" required {{ $taxLocked ? 'disabled' : '' }}>
                                     <option value="subtotal" {{ $pphBaseType === 'subtotal' ? 'selected' : '' }}>DPP Total — Tarif Rute + Biaya On Charge</option>
                                     <option value="route" {{ $pphBaseType === 'route' ? 'selected' : '' }}>Tarif Rute Saja — On Charge tidak dikenakan PPh</option>
                                 </select>
@@ -1184,5 +1184,11 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
             }
         });
     }
+</script>
+
+<script>
+    $(document).ready(function() {
+        $('.js-example-basic-single').select2({ width: '100%' });
+    });
 </script>
 @endpush

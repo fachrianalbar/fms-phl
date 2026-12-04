@@ -434,7 +434,7 @@
 
                             <div class="col-12">
                                 <label class="form-label fw-semibold text-dark fs-13" for="pphBaseType">Basis Perhitungan PPh 23</label>
-                                <select class="form-select" name="pphBaseType" id="pphBaseType" required>
+                                <select class="form-select js-example-basic-single" name="pphBaseType" id="pphBaseType" required>
                                     <option value="subtotal">DPP Total — Tarif Rute + Biaya On Charge</option>
                                     <option value="route">Tarif Rute Saja — On Charge tidak dikenakan PPh</option>
                                 </select>

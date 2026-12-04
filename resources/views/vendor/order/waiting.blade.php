@@ -1064,4 +1064,13 @@
             });
         });
     </script>
+
+<script>
+    $(document).ready(function() {
+        $('#userBankCode').select2({
+            dropdownParent: $('#payment-modal'),
+            width: '100%',
+        });
+    });
+</script>
 @endpush
