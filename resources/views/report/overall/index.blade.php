@@ -228,6 +228,31 @@
             </div>
         </div>
     </div>
+    {{-- Modal progress download export --}}
+    <div class="modal fade" id="downloadProgressModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-body text-center py-4 px-4">
+                    <div class="mb-3">
+                        <span class="avatar-sm d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle">
+                            <i class="mdi mdi-download fs-20 text-primary" id="downloadProgressIcon"></i>
+                        </span>
+                    </div>
+                    <h6 class="fw-bold mb-1" id="downloadProgressTitle">Menyiapkan file...</h6>
+                    <p class="text-muted fs-12 mb-3" id="downloadProgressStatus">Server sedang membuat file, mohon tunggu.</p>
+                    <div class="progress mb-2" style="height: 10px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" id="downloadProgressBar"
+                            role="progressbar" style="width: 100%" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                    <div class="d-flex justify-content-between fs-12 text-muted">
+                        <span id="downloadProgressBytes">0 KB</span>
+                        <span class="fw-semibold" id="downloadProgressPercent"></span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-light mt-3" id="downloadProgressCancel">Batal</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('script')
@@ -339,6 +364,108 @@
 
             syncExportUrls();
             loadTotals();
+
+            // Progress download untuk export Excel/PDF (fetch + blob, persen nyata dari Content-Length)
+            let downloadAbort = null;
+            function formatBytes(bytes) {
+                if (bytes < 1024) return bytes + ' B';
+                if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+                return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+            }
+            async function downloadWithProgress(url, fallbackName) {
+                const modalEl = document.getElementById('downloadProgressModal');
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                const bar = document.getElementById('downloadProgressBar');
+                const statusEl = document.getElementById('downloadProgressStatus');
+                const bytesEl = document.getElementById('downloadProgressBytes');
+                const percentEl = document.getElementById('downloadProgressPercent');
+                const titleEl = document.getElementById('downloadProgressTitle');
+                const cancelBtn = document.getElementById('downloadProgressCancel');
+
+                titleEl.textContent = 'Menyiapkan file...';
+                statusEl.textContent = 'Server sedang membuat file, mohon tunggu.';
+                bar.style.width = '100%';
+                bar.classList.add('progress-bar-animated');
+                bytesEl.textContent = '0 KB';
+                percentEl.textContent = '';
+                cancelBtn.disabled = false;
+                modal.show();
+
+                downloadAbort = new AbortController();
+                try {
+                    const response = await fetch(url, { credentials: 'same-origin', signal: downloadAbort.signal });
+                    if (!response.ok) throw new Error('Server merespons ' + response.status);
+
+                    const disposition = response.headers.get('Content-Disposition') || '';
+                    const match = disposition.match(/filename="?([^";]+)"?/);
+                    const filename = match ? match[1] : fallbackName;
+                    const total = parseInt(response.headers.get('Content-Length') || '0', 10);
+
+                    titleEl.textContent = 'Mengunduh ' + filename;
+                    statusEl.textContent = 'File sedang diunduh ke perangkat Anda.';
+                    bar.classList.remove('progress-bar-animated');
+
+                    const reader = response.body.getReader();
+                    const chunks = [];
+                    let received = 0;
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        chunks.push(value);
+                        received += value.length;
+                        bytesEl.textContent = formatBytes(received) + (total > 0 ? ' dari ' + formatBytes(total) : '');
+                        if (total > 0) {
+                            const pct = Math.min(100, Math.round(received / total * 100));
+                            bar.style.width = pct + '%';
+                            percentEl.textContent = pct + '%';
+                        } else {
+                            bar.style.width = '100%';
+                            bar.classList.add('progress-bar-animated');
+                        }
+                    }
+
+                    const blob = new Blob(chunks, { type: response.headers.get('Content-Type') || 'application/octet-stream' });
+                    const blobUrl = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = blobUrl;
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+
+                    bar.style.width = '100%';
+                    percentEl.textContent = '100%';
+                    statusEl.textContent = 'Selesai. File tersimpan di folder unduhan Anda.';
+                    cancelBtn.disabled = true;
+                    setTimeout(() => modal.hide(), 1200);
+                } catch (err) {
+                    if (err.name === 'AbortError') {
+                        modal.hide();
+                        return;
+                    }
+                    titleEl.textContent = 'Download gagal';
+                    statusEl.textContent = 'Terjadi kesalahan: ' + err.message + '. Silakan coba lagi.';
+                    bar.classList.remove('progress-bar-animated');
+                    bar.classList.add('bg-danger');
+                    cancelBtn.textContent = 'Tutup';
+                    cancelBtn.disabled = false;
+                }
+            }
+            $('#downloadProgressCancel').on('click', function() {
+                if (downloadAbort) downloadAbort.abort();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('downloadProgressModal')).hide();
+                $('#downloadProgressBar').removeClass('bg-danger');
+                $(this).text('Batal');
+            });
+            $('#export-excel').on('click', function(e) {
+                e.preventDefault();
+                downloadWithProgress($(this).attr('href'), 'Laporan-Keseluruhan.xlsx');
+            });
+            $('#export-pdf').on('click', function(e) {
+                e.preventDefault();
+                downloadWithProgress($(this).attr('href'), 'Laporan-Keseluruhan.pdf');
+            });
         });
     </script>
 @endpush

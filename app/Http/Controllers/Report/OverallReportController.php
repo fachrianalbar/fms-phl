@@ -172,21 +172,34 @@ class OverallReportController extends Controller
             ? FleetCompany::query()->where('code', $filters['fleetCompanyCode'])->value('name')
             : null;
 
+        // HTML laporan tanpa filter bisa sangat besar; naikkan batas PCRE agar mPDF tidak 500
+        ini_set('pcre.backtrack_limit', '20000000');
+
         $mpdf = new Mpdf([
             'orientation' => 'L',
             'format' => 'A3',
             'tempDir' => storage_path('app/mpdf-temp'),
         ]);
 
-        $mpdf->WriteHTML(
-            view($this->view.'report.overall-pdf')
-                ->with('rows', $rows)
-                ->with('totals', $this->service->sumRows($rows))
-                ->with('customerName', $customerName)
-                ->with('fleetCompanyName', $fleetCompanyName)
-                ->with('startDate', $filters['startDate'])
-                ->with('endDate', $filters['endDate'])
-        );
+        $viewData = [
+            'totals' => $this->service->sumRows($rows),
+            'customerName' => $customerName,
+            'fleetCompanyName' => $fleetCompanyName,
+            'startDate' => $filters['startDate'],
+            'endDate' => $filters['endDate'],
+            'totalRows' => $rows->count(),
+        ];
+
+        if ($rows->count() <= 200) {
+            $mpdf->WriteHTML(view($this->view.'report.overall-pdf')->with($viewData)->with('rows', $rows));
+        } else {
+            // Tulis per potongan agar HTML raksasa tidak menabrak batas PCRE/memori mPDF
+            $mpdf->WriteHTML(view($this->view.'report.overall-pdf')->with($viewData)->with('rows', $rows->take(0))->with('part', 'head'));
+            $chunks = $rows->chunk(100);
+            foreach ($chunks as $i => $chunk) {
+                $mpdf->WriteHTML(view($this->view.'report.overall-pdf')->with($viewData)->with('rows', $chunk)->with('part', 'rows')->with('rowOffset', $i * 100)->with('withTotals', $i === $chunks->count() - 1));
+            }
+        }
 
         $filename = 'Laporan-Keseluruhan-'.date('Ymd').'.pdf';
 

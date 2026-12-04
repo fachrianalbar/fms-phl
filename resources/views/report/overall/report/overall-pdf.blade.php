@@ -57,16 +57,23 @@
         $startLabel = $startDate ? \Carbon\Carbon::parse($startDate)->format('d-m-Y') : '-';
         $endLabel = $endDate ? \Carbon\Carbon::parse($endDate)->format('d-m-Y') : '-';
         $totals = $totals ?? app(\App\Services\Report\OverallReportService::class)->sumRows($rows);
+        $part = $part ?? 'full';
+        $rowOffset = $rowOffset ?? 0;
+        $totalRows = $totalRows ?? $rows->count();
+        $withTotals = $withTotals ?? true;
     @endphp
 
+    @if ($part !== 'rows')
     <h1>LAPORAN KESELURUHAN</h1>
     <div class="info">
         <strong>Periode Muat:</strong> {{ $startLabel }} s/d {{ $endLabel }} |
         <strong>Pabrik:</strong> {{ $customerName ?? 'Semua' }} |
         <strong>Pemilik Kendaraan:</strong> {{ $fleetCompanyName ?? 'Semua' }} |
-        <strong>Total Order:</strong> {{ number_format($rows->count(), 0, ',', '.') }}
+        <strong>Total Order:</strong> {{ number_format($totalRows, 0, ',', '.') }}
     </div>
 
+    @endif
+    @if ($part !== 'head')
     <table>
         <thead>
             <tr>
@@ -121,7 +128,7 @@
         <tbody>
             @forelse ($rows as $row)
                 <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $rowOffset + $loop->iteration }}</td>
                     <td class="text-center">{{ $row['order_date'] }}</td>
                     <td class="text-center">{{ $row['plate_number'] }}</td>
                     <td>{{ $row['customer_name'] }}</td>
@@ -166,6 +173,7 @@
                     <td colspan="35" class="text-center">Tidak ada data</td>
                 </tr>
             @endforelse
+            @if ($withTotals)
             <tr class="bold">
                 <td colspan="9" class="text-right">GRAND TOTAL</td>
                 <td class="text-right">{{ number_format($totals['factory_tonase'], 2, ',', '.') }}</td>
@@ -190,8 +198,10 @@
                 <td class="text-right">{{ number_format($totals['profit'], 0, ',', '.') }}</td>
                 <td></td>
             </tr>
+            @endif
         </tbody>
     </table>
+    @endif
 </body>
 
 </html>
