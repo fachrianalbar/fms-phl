@@ -219,6 +219,7 @@
 
     function loadBankData(forceReload) {
         if (paymentBanksLoaded && !forceReload) {
+            autoSelectPaymentBank();
             return;
         }
 
@@ -245,10 +246,12 @@
                     response.forEach(function(bank) {
                         const label = (bank.bank_name || 'Bank') + ' · ' + (bank.account_number || '-') + ' · ' + (bank.account_name || '-');
                         const option = new Option(label, bank.code || '', false, false);
+                        option.dataset.accountName = bank.account_name || '';
                         bankSelect.append(option);
                     });
                     paymentBanksLoaded = true;
                     bankSelect.prop('disabled', false);
+                    autoSelectPaymentBank();
                     setBankLoadingState(response.length + ' rekening tersedia.', false);
                 } else {
                     bankSelect.append(new Option('Tidak ada rekening perusahaan', '', false, false));
@@ -270,6 +273,47 @@
             }
         });
     }
+
+        // Rekening sumber dana otomatis per perusahaan order (format PHL/WTMS/P),
+        // dicocokkan persis ke nama rekening internal.
+        const COMPANY_BANK_BY_FORMAT = {
+            'PHL': 'PT PUTRI HOKI LOGISTIK',
+            'WTMS': 'PT WIJAYA TRANS MAKMUR SEJAHTERA',
+            'P': 'HENDRI WIJAYA',
+        };
+
+        function findBankOptionByAccountName(selectEl, accountName) {
+            const target = String(accountName || '').trim().toUpperCase();
+            let found = '';
+            selectEl.find('option').each(function () {
+                const name = String(this.dataset.accountName || '').trim().toUpperCase();
+                if (name !== '' && name === target) {
+                    found = this.value;
+                    return false;
+                }
+            });
+            return found;
+        }
+
+        let paymentBankLocked = false;
+
+        function autoSelectPaymentBank() {
+            const bankSelect = $('#userBankCode');
+            const formats = [...new Set(selectedPaymentItems().map(function (item) {
+                return String(item.orderFormat || '').toUpperCase().trim();
+            }).filter(function (f) { return f !== ''; }))];
+
+            paymentBankLocked = false;
+            if (formats.length === 1 && COMPANY_BANK_BY_FORMAT[formats[0]]) {
+                const code = findBankOptionByAccountName(bankSelect, COMPANY_BANK_BY_FORMAT[formats[0]]);
+                if (code !== '') {
+                    bankSelect.val(code).trigger('change');
+                    paymentBankLocked = true;
+                    bankSelect.prop('disabled', true).trigger('change.select2');
+                    setBankLoadingState('Rekening otomatis sesuai perusahaan order (' + formats[0] + ').', false);
+                }
+            }
+        }
 
     function renderPaymentAllocations() {
         const body = $('#paymentAllocationBody').empty();
@@ -439,7 +483,7 @@
         $('#paymentSubmitIcon').toggleClass('d-none', isSubmitting);
         $('#payment-modal [data-bs-dismiss]').prop('disabled', isSubmitting);
         $('#paymentModeFull, #paymentModeCustom, #date, #description, .allocation-amount-input').prop('disabled', isSubmitting);
-        $('#userBankCode').prop('disabled', isSubmitting || !paymentBanksLoaded).trigger('change.select2');
+        $('#userBankCode').prop('disabled', isSubmitting || !paymentBanksLoaded || paymentBankLocked).trigger('change.select2');
         updatePaymentSummary();
     }
 
@@ -838,6 +882,18 @@
                 Swal.fire({
                     title: 'Pilih nota',
                     text: 'Pilih minimal satu nota yang masih memiliki sisa tagihan.',
+                    icon: 'warning',
+                });
+                return;
+            }
+
+            const selectedFormats = [...new Set(items.map(function (item) {
+                return String(item.orderFormat || '').toUpperCase().trim();
+            }).filter(function (f) { return f !== ''; }))];
+            if (selectedFormats.length > 1) {
+                Swal.fire({
+                    title: 'Perusahaan Berbeda',
+                    text: 'Nota yang dipilih berasal dari perusahaan berbeda (' + selectedFormats.join(', ') + '). Satu pembayaran hanya dapat memakai satu rekening sumber dana, silakan bayar terpisah per perusahaan.',
                     icon: 'warning',
                 });
                 return;
