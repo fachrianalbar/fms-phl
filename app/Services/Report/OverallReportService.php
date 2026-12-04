@@ -121,7 +121,16 @@ class OverallReportService
             // Pembayaran Langsung (customer non-invoice): blok pabrik membaca nota pembayaran langsung.
             $direct = $order->orderPayment;
             $factoryAmount = (float) ($direct->cost ?? 0) + (float) ($direct->additional_cost ?? 0);
-            $factoryTax = (float) ($direct->pph ?? 0);
+            // PPh pembayaran langsung: pakai nilai tersimpan di nota; bila belum tersimpan,
+            // hitung dari setting PPh master customer (persen x subtotal), sama seperti
+            // DirectPaymentService::orderFinancials(). Customer tanpa setting PPh = tidak dipotong.
+            if (isset($direct->pph)) {
+                $factoryTax = (float) $direct->pph;
+            } elseif (isset($order->customer->pph)) {
+                $factoryTax = round($factoryAmount * ((float) $order->customer->pph / 100), 2);
+            } else {
+                $factoryTax = 0.0;
+            }
             $factoryClaim = (float) ($direct->claim ?? 0);
             $factoryTotal = $factoryAmount - $factoryTax - $factoryClaim;
             $factoryInvoiceNo = $direct->nota_number ?: ($direct->code ?: '-');

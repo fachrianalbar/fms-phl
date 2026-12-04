@@ -720,6 +720,7 @@
             subtotalAmount: Math.round(Number(checkbox.attr('data-subtotal-amount') || 0)),
             paidAmount: Math.round(Number(checkbox.attr('data-paid-amount') || 0)),
             remainingAmount: Math.round(Number(checkbox.attr('data-remaining-amount') || 0)),
+            pphRate: Number(checkbox.attr('data-pph-rate') || 0),
         };
     }
 
@@ -926,7 +927,9 @@
         });
 
         $('#notaPpnRate').val('0');
-        $('#notaPphRate').val('0');
+        // Prefill tarif PPh dari setting master customer (snapshot per nota tetap bisa diubah manual).
+        const customerPphRate = orderList.length ? Number(orderList[0].pphRate || 0) : 0;
+        $('#notaPphRate').val(customerPphRate > 0 ? String(customerPphRate).replace(',', '.') : '0');
         $('#notaClaimAmount').val('0');
         $('#notaClaimDescription').val('');
         notaModalState.subtotal = totalSubtotal;
