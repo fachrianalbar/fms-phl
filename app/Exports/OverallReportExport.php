@@ -10,10 +10,32 @@ use Illuminate\Contracts\View\View;
 use Maatwebsite\Excel\Concerns\Exportable;
 use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 
-class OverallReportExport implements FromView, ShouldAutoSize
+class OverallReportExport implements FromView, ShouldAutoSize, WithColumnFormatting
 {
     use Exportable;
+
+    public function columnFormats(): array
+    {
+        return [
+            'J' => '#,##0.00',
+            'K' => '#,##0',
+            'L' => '#,##0',
+            'M' => '#,##0',
+            'N' => '#,##0',
+            'O' => '#,##0',
+            'Q' => '#,##0',
+            'U' => '#,##0',
+            'X' => '#,##0.00',
+            'Y' => '#,##0',
+            'Z' => '#,##0',
+            'AA' => '#,##0',
+            'AB' => '#,##0',
+            'AE' => '#,##0',
+            'AH' => '#,##0',
+        ];
+    }
 
     /**
      * @param  array{startDate: ?string, endDate: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}  $filters

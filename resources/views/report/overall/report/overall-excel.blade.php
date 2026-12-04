@@ -88,34 +88,34 @@
                     <td>{{ $row['fleet_owner'] }}</td>
                     <td>{{ $row['expedition_name'] }}</td>
 
-                    <td style="text-align: right;">{{ number_format($row['factory_tonase'], 2, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['factory_oa'], 0, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['factory_amount'], 0, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['factory_tax'], 0, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['factory_claim'], 0, ',', '.') }}</td>
-                    <td style="text-align: right; font-weight: bold;">{{ number_format($row['factory_total'], 0, ',', '.') }}</td>
+                    <td style="text-align: right;">{{ $row['factory_tonase'] }}</td>
+                    <td style="text-align: right;">{{ $row['factory_oa'] }}</td>
+                    <td style="text-align: right;">{{ $row['factory_amount'] }}</td>
+                    <td style="text-align: right;">{{ $row['factory_tax'] }}</td>
+                    <td style="text-align: right;">{{ $row['factory_claim'] }}</td>
+                    <td style="text-align: right; font-weight: bold;">{{ $row['factory_total'] }}</td>
                     <td style="text-align: center;">{{ $row['factory_invoice_no'] }}</td>
-                    <td style="text-align: right;">{{ number_format($row['factory_dp'], 0, ',', '.') }}</td>
+                    <td style="text-align: right;">{{ $row['factory_dp'] }}</td>
                     <td style="text-align: center;">{{ $row['factory_payment_date'] }}</td>
                     <td style="text-align: center;">{{ $row['factory_status'] }}</td>
 
                     <td>{{ $row['commission_name'] }}</td>
-                    <td style="text-align: right;">{{ number_format($row['commission_amount'], 0, ',', '.') }}</td>
+                    <td style="text-align: right;">{{ $row['commission_amount'] }}</td>
                     <td style="text-align: center;">{{ $row['commission_payment_date'] }}</td>
                     <td style="text-align: center;">{{ $row['commission_status'] }}</td>
 
-                    <td style="text-align: right;">{{ number_format($row['vendor_tonase'], 2, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['vendor_oa'], 0, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['vendor_amount'], 0, ',', '.') }}</td>
-                    <td style="text-align: right;">{{ number_format($row['vendor_tax'], 0, ',', '.') }}</td>
-                    <td style="text-align: right; font-weight: bold;">{{ number_format($row['vendor_total'], 0, ',', '.') }}</td>
+                    <td style="text-align: right;">{{ $row['vendor_tonase'] }}</td>
+                    <td style="text-align: right;">{{ $row['vendor_oa'] }}</td>
+                    <td style="text-align: right;">{{ $row['vendor_amount'] }}</td>
+                    <td style="text-align: right;">{{ $row['vendor_tax'] }}</td>
+                    <td style="text-align: right; font-weight: bold;">{{ $row['vendor_total'] }}</td>
                     <td style="text-align: center;">{{ $row['vendor_return_date'] }}</td>
                     <td style="text-align: center;">{{ $row['vendor_nota_no'] }}</td>
-                    <td style="text-align: right;">{{ number_format($row['vendor_dp'], 0, ',', '.') }}</td>
+                    <td style="text-align: right;">{{ $row['vendor_dp'] }}</td>
                     <td style="text-align: center;">{{ $row['vendor_payment_date'] }}</td>
                     <td style="text-align: center;">{{ $row['vendor_status'] }}</td>
 
-                    <td style="text-align: right; font-weight: bold;">{{ number_format($row['profit'], 0, ',', '.') }}</td>
+                    <td style="text-align: right; font-weight: bold;">{{ $row['profit'] }}</td>
                     <td>{{ $row['notes'] }}</td>
                 </tr>
             @empty
@@ -125,26 +125,26 @@
             @endforelse
             <tr>
                 <td colspan="9" style="text-align: right; font-weight: bold;">GRAND TOTAL</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_tonase'], 2, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_oa'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_amount'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_tax'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_claim'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_total'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_tonase'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_oa'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_amount'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_tax'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_claim'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_total'] }}</td>
                 <td></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['factory_dp'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_dp'] }}</td>
                 <td colspan="3"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['commission_amount'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['commission_amount'] }}</td>
                 <td colspan="2"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_tonase'], 2, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_oa'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_amount'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_tax'], 0, ',', '.') }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_total'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_tonase'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_oa'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_amount'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_tax'] }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_total'] }}</td>
                 <td colspan="2"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['vendor_dp'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_dp'] }}</td>
                 <td colspan="2"></td>
-                <td style="text-align: right; font-weight: bold;">{{ number_format($totals['profit'], 0, ',', '.') }}</td>
+                <td style="text-align: right; font-weight: bold;">{{ $totals['profit'] }}</td>
                 <td></td>
             </tr>
         </tbody>
