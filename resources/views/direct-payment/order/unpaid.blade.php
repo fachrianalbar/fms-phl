@@ -582,8 +582,8 @@
         $('#nota-detail-nota-number').text('-');
         $('#nota-detail-status').val('Memuat...');
         paintNotaStatusTone('neutral');
-        $('#nota-detail-tagihan, #nota-detail-terbayar, #nota-detail-sisa, #nota-detail-ppn, #nota-detail-pph, #nota-detail-claim').text('-');
-        $('#nota-detail-customer, #nota-detail-tanggal, #nota-detail-order-count, #nota-detail-bank').text('-');
+        $('#nota-detail-tagihan, #nota-detail-terbayar, #nota-detail-sisa, #nota-detail-ppn, #nota-detail-pph, #nota-detail-claim').val('-');
+        $('#nota-detail-customer, #nota-detail-tanggal, #nota-detail-order-count, #nota-detail-bank').val('-');
         $('#nota-detail-orders-body').html('<tr><td colspan="15" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Memuat daftar order...</td></tr>');
         $('#nota-detail-orders-foot').html('');
         $('#nota-detail-history-body').html('<tr><td colspan="6" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Memuat riwayat pembayaran...</td></tr>');
@@ -608,21 +608,21 @@
             paintNotaStatusTone(statusCode);
 
             const totals = data.totals || {};
-            $('#nota-detail-tagihan').text(formatCurrency(totals.grand_total));
-            $('#nota-detail-terbayar').text(formatCurrency(totals.payment));
-            $('#nota-detail-sisa').text(formatCurrency(totals.remaining));
-            $('#nota-detail-ppn').text((data.ppn_percent !== null && data.ppn_percent !== undefined ? formatRate(data.ppn_percent) + '% · ' : '') + formatCurrency(totals.ppn));
-            $('#nota-detail-pph').text((data.pph_percent !== null && data.pph_percent !== undefined ? formatRate(data.pph_percent) + '% · ' : '') + formatCurrency(totals.pph));
-            $('#nota-detail-claim').text(formatCurrency(totals.claim));
-            $('#nota-detail-customer').text(data.customer_name || '-');
-            $('#nota-detail-tanggal').text(data.nota_date || '-');
-            $('#nota-detail-order-count').text(formatNumber(data.order_count) + ' DO');
+            $('#nota-detail-tagihan').val(formatCurrency(totals.grand_total));
+            $('#nota-detail-terbayar').val(formatCurrency(totals.payment));
+            $('#nota-detail-sisa').val(formatCurrency(totals.remaining));
+            $('#nota-detail-ppn').val((data.ppn_percent !== null && data.ppn_percent !== undefined ? formatRate(data.ppn_percent) + '% · ' : '') + formatCurrency(totals.ppn));
+            $('#nota-detail-pph').val((data.pph_percent !== null && data.pph_percent !== undefined ? formatRate(data.pph_percent) + '% · ' : '') + formatCurrency(totals.pph));
+            $('#nota-detail-claim').val(formatCurrency(totals.claim));
+            $('#nota-detail-customer').val(data.customer_name || '-');
+            $('#nota-detail-tanggal').val(data.nota_date || '-');
+            $('#nota-detail-order-count').val(formatNumber(data.order_count) + ' DO');
 
             let bankText = '-';
             if (data.user_bank) {
                 bankText = (data.user_bank.name || 'Bank') + ' · ' + (data.user_bank.account_number || '-') + ' a/n ' + (data.user_bank.account_name || '-');
             }
-            $('#nota-detail-bank').text(bankText);
+            $('#nota-detail-bank').val(bankText);
 
             const orders = Array.isArray(data.orders) ? data.orders : [];
             if (orders.length > 0) {

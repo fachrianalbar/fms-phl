@@ -1197,6 +1197,27 @@ class DirectPaymentService
      *
      * Struktur objek dibuat seragam agar datatable & statistik seragam.
      */
+    /** @var array<string, ?array> Cache info rekening per kode (per request). */
+    private array $bankInfoCache = [];
+
+    private function bankInfoByCode($code): ?array
+    {
+        $code = trim((string) ($code ?? ''));
+        if ($code === '') {
+            return null;
+        }
+        if (! array_key_exists($code, $this->bankInfoCache)) {
+            $bank = $this->userBank->with('bank')->where('code', $code)->first();
+            $this->bankInfoCache[$code] = $bank ? [
+                'name' => $bank->bank->name ?? 'Bank',
+                'account_number' => $bank->accountNumber ?? '',
+                'account_name' => $bank->accountName ?? '',
+            ] : null;
+        }
+
+        return $this->bankInfoCache[$code];
+    }
+
     private function buildOrderUnit($order): object
     {
         $fin = $this->orderFinancials($order);
@@ -1251,6 +1272,9 @@ class DirectPaymentService
             'order_count' => 1,
             'nota_number' => null,
             'nota_date' => null,
+            // Bank: dari nota bila ada; pembayaran tunggal lama hanya tercatat di riwayat.
+            'user_bank' => $this->bankInfoByCode($order->orderPayment->user_bank_code ?? null)
+                ?? $this->bankInfoByCode(optional($paymentHistory->sortByDesc('created_at')->first())->userBankCode),
             'latest_batch_code' => null,
             'search_text' => implode(' ', array_filter([
                 $order->code,
@@ -1305,6 +1329,7 @@ class DirectPaymentService
             'order_count' => (int) $nota->order_count,
             'nota_number' => $nota->nota_number,
             'nota_date' => $nota->nota_date,
+            'user_bank' => $nota->user_bank ?? null,
             'latest_batch_code' => $nota->latest_batch_code,
             'search_text' => implode(' ', array_filter([
                 $nota->nota_number,

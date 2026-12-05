@@ -1037,6 +1037,33 @@ class DirectPaymentController extends Controller
                 ->addColumn('paymentAmount', function ($row) {
                     return '<span class="fw-semibold text-success font-monospace fs-12">' . number_format((float) $row->payment, 0, ',', '.') . '</span>';
                 })
+                ->addColumn('nota_date', function ($row) {
+                    if (empty($row->nota_date)) {
+                        return '<span class="text-muted">-</span>';
+                    }
+
+                    return '<span class="text-nowrap text-secondary fs-12 font-monospace">' . Carbon::parse($row->nota_date)->format('d/m/Y') . '</span>';
+                })
+                ->addColumn('pph', function ($row) {
+                    $pph = (float) ($row->pph ?? 0);
+                    if ($pph <= 0) {
+                        return '<span class="text-muted">-</span>';
+                    }
+                    $rate = $row->pph_percent !== null && $row->pph_percent !== '' && (float) $row->pph_percent > 0
+                        ? rtrim(rtrim(number_format((float) $row->pph_percent, 2, ',', '.'), '0'), ',') . '% · '
+                        : '';
+
+                    return '<span class="text-danger font-monospace fs-12">' . $rate . number_format($pph, 0, ',', '.') . '</span>';
+                })
+                ->addColumn('bank', function ($row) {
+                    $bank = $row->user_bank ?? null;
+                    if (! $bank) {
+                        return '<span class="text-muted">-</span>';
+                    }
+                    $label = ($bank['name'] ?? 'Bank') . ' · ' . ($bank['account_number'] ?? '-') . ' a/n ' . ($bank['account_name'] ?? '-');
+
+                    return '<span class="fs-12 text-nowrap" title="' . e($label) . '">' . e($label) . '</span>';
+                })
                 ->addColumn('paymentStatus', function ($row) {
                     if ($row->status_code === 'overpaid') {
                         return '<span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 rounded-pill fw-semibold fs-11"><i class="mdi mdi-alert-circle-outline me-1"></i>Kelebihan</span>';
@@ -1044,7 +1071,7 @@ class DirectPaymentController extends Controller
 
                     return '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill fw-semibold fs-11"><i class="mdi mdi-check-circle-outline me-1"></i>Lunas</span>';
                 })
-                ->rawColumns(['action', 'code', 'date', 'order_date', 'payment_date', 'customer_name', 'plate', 'grand_total', 'paymentAmount', 'paymentStatus'])
+                ->rawColumns(['action', 'code', 'date', 'order_date', 'payment_date', 'customer_name', 'plate', 'grand_total', 'paymentAmount', 'paymentStatus', 'nota_date', 'pph', 'bank'])
                 ->toJson();
         }
     }
