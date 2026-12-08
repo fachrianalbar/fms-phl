@@ -20,6 +20,9 @@ class OverallReportService
             ->with([
                 'customer.company',
                 'material',
+                // withTrashed: material yang sudah dihapus dari master tetap
+                // tampil di laporan historis sesuai input order saat itu.
+                'orderMaterial.material' => fn ($q) => $q->withTrashed(),
                 'route.material',
                 'route.originLocation',
                 'route.destinationLocation',
@@ -90,7 +93,16 @@ class OverallReportService
         $orderDate = $order->orderDate ? Carbon::parse($order->orderDate)->format('d-m-Y') : '-';
         $plateNumber = $order->plateNumber ?: ($order->fleet?->plateNumber ?? '-');
         $customerName = $order->customer?->name ?? '-';
-        $materialName = $order->material?->name ?? ($order->route?->material_label ?: '-');
+        // Jenis barang: utamakan material yang diinput di order (order_material);
+        // bila user belum input material di order, baru ambil dari rute.
+        $orderMaterialNames = $order->orderMaterial
+            ->map(fn ($om) => $om->material?->name)
+            ->filter()
+            ->unique()
+            ->values();
+        $materialName = $orderMaterialNames->isNotEmpty()
+            ? $orderMaterialNames->implode(', ')
+            : ($order->material?->name ?? ($order->route?->material_label ?: '-'));
         $origin = $order->route?->originLocation?->name ?? '-';
         $destination = $order->route?->destinationLocation?->name ?? '-';
         $fleetOwner = $order->fleet?->company?->name ?? '-';
