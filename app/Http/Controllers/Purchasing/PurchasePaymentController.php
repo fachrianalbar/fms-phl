@@ -94,7 +94,8 @@ class PurchasePaymentController extends Controller
             abort(404, 'Supplier tidak ditemukan.');
         }
 
-        $userBank = $this->userBankSvc->findCompany();
+        // Sumber dana hanya 3 rekening internal: PT Wijaya, PT Putri Hoki, Hendri Wijaya.
+        $userBank = $this->userBankSvc->findCompanyInternal();
         $stats = $this->service->statsUnpaid($supplierCode);
 
         return view($this->view.'index')
@@ -137,7 +138,12 @@ class PurchasePaymentController extends Controller
             'payments.*.amount' => ['required', 'integer', 'min:1', 'max:999999999999999999'],
             'payments.*.expected_remaining' => ['required', 'integer', 'min:1', 'max:999999999999999999'],
             'date' => ['required', 'date'],
-            'userBankCode' => ['required', 'string'],
+            'userBankCode' => ['required', 'string',
+                \Illuminate\Validation\Rule::exists('user_bank', 'code')
+                    ->where('type', 2)
+                    ->where('rekening_type', 'internal')
+                    ->whereNull('deleted_at'),
+            ],
             'description' => ['nullable', 'string', 'max:255'],
         ]);
 
