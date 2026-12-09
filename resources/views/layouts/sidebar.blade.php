@@ -97,6 +97,9 @@
         'report/freight-rates' => 'mdi-map-marker-distance',
         'report/item-prices' => 'mdi-tag-text-outline',
         'report/drivers' => 'mdi-account-tie-hat-outline',
+        'report/tax-deduction' => 'mdi-receipt-text-outline',
+        'report/vendor-tax-deduction' => 'mdi-receipt-text-check-outline',
+        'report/supplier-payment' => 'mdi-bank-transfer-out',
     ];
 @endphp
 

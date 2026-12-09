@@ -16,6 +16,7 @@ use App\Http\Controllers\Report\OrderDetailController;
 use App\Http\Controllers\Report\OverallReportController;
 use App\Http\Controllers\Report\ProfitLossController;
 use App\Http\Controllers\Report\ReceivableAgingController;
+use App\Http\Controllers\Report\SupplierPaymentReportController;
 use App\Http\Controllers\Report\SupplierPurchaseController;
 use App\Http\Controllers\Report\VendorTaxController;
 use Illuminate\Support\Facades\Route;
@@ -70,6 +71,10 @@ Route::prefix('report')->name('report.')->group(function () {
     Route::get('pdf-supplier', [SupplierPurchaseController::class, 'pdfSupplier'])->name('supplier.pdf-supplier');
     Route::get('excel-supplier-detail/{supplierCode}', [SupplierPurchaseController::class, 'excelSupplierDetail'])->name('supplier.excel-supplier-detail');
     Route::get('pdf-supplier-detail/{supplierCode}', [SupplierPurchaseController::class, 'pdfSupplierDetail'])->name('supplier.pdf-supplier-detail');
+
+    Route::get('supplier-payment', [SupplierPaymentReportController::class, 'index'])->name('supplier-payment.index');
+    Route::get('excel-supplier-payment', [SupplierPaymentReportController::class, 'excel'])->name('supplier-payment.excel');
+    Route::get('pdf-supplier-payment', [SupplierPaymentReportController::class, 'pdf'])->name('supplier-payment.pdf');
 
     Route::get('receivable-aging', [ReceivableAgingController::class, 'index'])->name('receivable-aging.index');
     Route::get('receivable-aging/detail/{customerCode}', [ReceivableAgingController::class, 'detail'])->name('receivable-aging.detail');

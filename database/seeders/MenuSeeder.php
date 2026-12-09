@@ -133,6 +133,7 @@ class MenuSeeder extends Seeder
         ['code' => 'DRIVER_LIST_REPORT', 'name' => 'Driver List', 'nama' => 'Daftar Supir', 'parentCode' => 'REPORT', 'url' => 'report/drivers', 'sort' => 15],
         ['code' => 'TAX_DEDUCTION', 'name' => 'Tax Deduction', 'nama' => 'Potongan Pajak', 'parentCode' => 'REPORT', 'url' => 'report/tax-deduction', 'sort' => 16],
         ['code' => 'VENDOR_TAX_DEDUCTION', 'name' => 'Vendor Tax Deduction', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'REPORT', 'url' => 'report/vendor-tax-deduction', 'sort' => 17],
+        ['code' => 'SUPPLIER_PAYMENT_REPORT', 'name' => 'Supplier Payment Report', 'nama' => 'Laporan Pembayaran Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier-payment', 'sort' => 18],
 
         // ── ADMINISTRATOR ─────────────────────────────────────────────────
         ['code' => 'USER', 'name' => 'User', 'nama' => 'Pengguna', 'parentCode' => 'ADMINISTRATOR', 'url' => 'administrator/user', 'sort' => 1],
