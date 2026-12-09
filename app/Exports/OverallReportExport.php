@@ -19,7 +19,7 @@ class OverallReportExport implements FromView, ShouldAutoSize, WithColumnFormatt
     public function columnFormats(): array
     {
         return [
-            'J' => '#,##0.00',
+            'J' => '#,##0.##',
             'K' => '#,##0',
             'L' => '#,##0',
             'M' => '#,##0',
@@ -27,7 +27,7 @@ class OverallReportExport implements FromView, ShouldAutoSize, WithColumnFormatt
             'O' => '#,##0',
             'Q' => '#,##0',
             'U' => '#,##0',
-            'X' => '#,##0.00',
+            'X' => '#,##0.##',
             'Y' => '#,##0',
             'Z' => '#,##0',
             'AA' => '#,##0',

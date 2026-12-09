@@ -327,7 +327,7 @@
             });
 
             const fmtRupiah = (v) => 'Rp ' + Math.round(Number(v) || 0).toLocaleString('id-ID');
-            const fmtTonase = (v) => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const fmtTonase = (v) => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
             function loadTotals() {
                 const params = Object.assign({}, filter.getFilters(), { search: table.search() });

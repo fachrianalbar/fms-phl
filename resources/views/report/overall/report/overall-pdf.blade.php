@@ -138,7 +138,7 @@
                     <td>{{ $row['fleet_owner'] }}</td>
                     <td>{{ $row['expedition_name'] }}</td>
 
-                    <td class="text-right">{{ number_format($row['factory_tonase'], 2, ',', '.') }}</td>
+                    <td class="text-right">{{ rtrim(rtrim(number_format($row['factory_tonase'], 2, ',', '.'), '0'), ',') }}</td>
                     <td class="text-right">{{ number_format($row['factory_oa'], 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($row['factory_amount'], 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($row['factory_tax'], 0, ',', '.') }}</td>
@@ -154,7 +154,7 @@
                     <td class="text-center">{{ $row['commission_payment_date'] }}</td>
                     <td class="text-center">{{ $row['commission_status'] }}</td>
 
-                    <td class="text-right">{{ number_format($row['vendor_tonase'], 2, ',', '.') }}</td>
+                    <td class="text-right">{{ rtrim(rtrim(number_format($row['vendor_tonase'], 2, ',', '.'), '0'), ',') }}</td>
                     <td class="text-right">{{ number_format($row['vendor_oa'], 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($row['vendor_amount'], 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($row['vendor_tax'], 0, ',', '.') }}</td>
@@ -176,7 +176,7 @@
             @if ($withTotals)
             <tr class="bold">
                 <td colspan="9" class="text-right">GRAND TOTAL</td>
-                <td class="text-right">{{ number_format($totals['factory_tonase'], 2, ',', '.') }}</td>
+                <td class="text-right">{{ rtrim(rtrim(number_format($totals['factory_tonase'], 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-right">{{ number_format($totals['factory_oa'], 0, ',', '.') }}</td>
                 <td class="text-right">{{ number_format($totals['factory_amount'], 0, ',', '.') }}</td>
                 <td class="text-right">{{ number_format($totals['factory_tax'], 0, ',', '.') }}</td>
@@ -187,7 +187,7 @@
                 <td colspan="3"></td>
                 <td class="text-right">{{ number_format($totals['commission_amount'], 0, ',', '.') }}</td>
                 <td colspan="2"></td>
-                <td class="text-right">{{ number_format($totals['vendor_tonase'], 2, ',', '.') }}</td>
+                <td class="text-right">{{ rtrim(rtrim(number_format($totals['vendor_tonase'], 2, ',', '.'), '0'), ',') }}</td>
                 <td class="text-right">{{ number_format($totals['vendor_oa'], 0, ',', '.') }}</td>
                 <td class="text-right">{{ number_format($totals['vendor_amount'], 0, ',', '.') }}</td>
                 <td class="text-right">{{ number_format($totals['vendor_tax'], 0, ',', '.') }}</td>
