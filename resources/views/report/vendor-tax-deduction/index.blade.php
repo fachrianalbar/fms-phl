@@ -1,7 +1,7 @@
 @extends('layouts.main', [
     'title' => $title,
     'pageTitle' => $title,
-    'firstSegment' => 'Report',
+    'firstSegment' => 'Pajak',
     'secondSegment' => $title,
 ])
 

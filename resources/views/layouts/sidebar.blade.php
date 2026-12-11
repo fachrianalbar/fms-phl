@@ -2,6 +2,7 @@
     // Fallback icon feather untuk parent yang tidak punya icon di DB
     $parentIconFallbacks = [
         'FAKTUR' => 'file-text',
+        'TAX' => 'percent',
     ];
 
     /*
@@ -81,6 +82,12 @@
         'purchasing/purchase-paid' => 'mdi-cash-check',
         'report/supplier' => 'mdi-chart-timeline-variant',
 
+        // Pajak
+        'report/tax-deduction' => 'mdi-receipt-text-outline',
+        'report/vendor-tax-deduction' => 'mdi-receipt-text-check-outline',
+        'report/factory-tax' => 'mdi-file-chart-outline',
+        'report/vendor-tax' => 'mdi-file-percent-outline',
+
         // Report
         'report/order-detail' => 'mdi-chart-bar',
         'report/overall' => 'mdi-table-large',
@@ -92,13 +99,9 @@
         'report/maintenance-supplier' => 'mdi-store-cog-outline',
         'report/maintenance-company-internal' => 'mdi-domain',
         'report/receivable-aging' => 'mdi-account-cash-outline',
-        'report/factory-tax' => 'mdi-file-chart-outline',
-        'report/vendor-tax' => 'mdi-file-percent-outline',
         'report/freight-rates' => 'mdi-map-marker-distance',
         'report/item-prices' => 'mdi-tag-text-outline',
         'report/drivers' => 'mdi-account-tie-hat-outline',
-        'report/tax-deduction' => 'mdi-receipt-text-outline',
-        'report/vendor-tax-deduction' => 'mdi-receipt-text-check-outline',
         'report/supplier-payment' => 'mdi-bank-transfer-out',
     ];
 @endphp

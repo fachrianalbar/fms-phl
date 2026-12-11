@@ -8,9 +8,9 @@ use App\Models\Master\Customer;
 use App\Models\Master\FleetCompany;
 use App\Models\Operational\Order;
 use App\Services\Report\OverallReportService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
+use Mpdf\HTMLParserMode;
 use Mpdf\Mpdf;
 use Yajra\DataTables\DataTables;
 
@@ -45,7 +45,7 @@ class OverallReportController extends Controller
             ->orderByDesc('order.created_at');
 
         $search = trim((string) $request->input('search.value', ''));
-        $this->applySearch($query, $search);
+        $this->service->applySearch($query, $search);
 
         $rupiah = fn (float $v): string => 'Rp '.number_format($v, 0, ',', '.');
         $statusBadge = function (string $status): string {
@@ -117,41 +117,19 @@ class OverallReportController extends Controller
     public function totals(Request $request)
     {
         $query = $this->service->filteredQuery($this->extractFilters($request));
-        $this->applySearch($query, trim((string) $request->input('search', '')));
+        $this->service->applySearch($query, trim((string) $request->input('search', '')));
 
         $rows = $query->get()->map(fn (Order $o) => $this->service->buildRow($o));
 
         return response()->json($this->service->sumRows($rows));
     }
 
-    private function applySearch(Builder $query, string $search): void
-    {
-        if ($search === '') {
-            return;
-        }
-
-        $query->where(function (Builder $q) use ($search) {
-            $q->where('order.code', 'like', "%{$search}%")
-                ->orWhere('order.plateNumber', 'like', "%{$search}%")
-                ->orWhere('order.notes', 'like', "%{$search}%")
-                ->orWhere('order.returnDescription', 'like', "%{$search}%")
-                ->orWhereRaw("DATE_FORMAT(order.orderDate, '%d-%m-%Y') LIKE ?", ["%{$search}%"])
-                ->orWhereHas('customer', fn (Builder $c) => $c->where('name', 'like', "%{$search}%"))
-                ->orWhereHas('material', fn (Builder $m) => $m->where('name', 'like', "%{$search}%"))
-                ->orWhereHas('fleet', fn (Builder $f) => $f->where('plateNumber', 'like', "%{$search}%")
-                    ->orWhereHas('company', fn (Builder $fc) => $fc->where('name', 'like', "%{$search}%")))
-                ->orWhereHas('route.originLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
-                ->orWhereHas('route.destinationLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
-                ->orWhereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('invoiceNumber', 'like', "%{$search}%"))
-                ->orWhereHas('vendorPayments', fn (Builder $vp) => $vp->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))
-                ->orWhereHas('orderPayment', fn (Builder $op) => $op->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
-        });
-    }
-
     public function exportExcel(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+
         return Excel::download(
-            new OverallReportExport($this->extractFilters($request)),
+            new OverallReportExport($this->extractFilters($request), $search),
             'Laporan-Keseluruhan-'.date('Ymd').'.xlsx'
         );
     }
@@ -159,7 +137,12 @@ class OverallReportController extends Controller
     public function exportPdf(Request $request)
     {
         $filters = $this->extractFilters($request);
-        $rows = $this->service->filteredQuery($filters)
+        $search = trim((string) $request->input('search', ''));
+
+        $query = $this->service->filteredQuery($filters);
+        $this->service->applySearch($query, $search);
+
+        $rows = $query
             ->orderByDesc('order.orderDate')
             ->orderByDesc('order.created_at')
             ->get()
@@ -187,18 +170,37 @@ class OverallReportController extends Controller
             'fleetCompanyName' => $fleetCompanyName,
             'startDate' => $filters['startDate'],
             'endDate' => $filters['endDate'],
+            'factoryStatus' => $filters['factoryStatus'],
+            'vendorStatus' => $filters['vendorStatus'],
+            'search' => $search,
             'totalRows' => $rows->count(),
         ];
 
-        if ($rows->count() <= 200) {
-            $mpdf->WriteHTML(view($this->view.'report.overall-pdf')->with($viewData)->with('rows', $rows));
-        } else {
-            // Tulis per potongan agar HTML raksasa tidak menabrak batas PCRE/memori mPDF
-            $mpdf->WriteHTML(view($this->view.'report.overall-pdf')->with($viewData)->with('rows', $rows->take(0))->with('part', 'head'));
-            $chunks = $rows->chunk(100);
-            foreach ($chunks as $i => $chunk) {
-                $mpdf->WriteHTML(view($this->view.'report.overall-pdf')->with($viewData)->with('rows', $chunk)->with('part', 'rows')->with('rowOffset', $i * 100)->with('withTotals', $i === $chunks->count() - 1));
+        $mpdf->WriteHTML(
+            view($this->view.'report.overall-pdf')->with($viewData)->with('part', 'css')->render(),
+            HTMLParserMode::HEADER_CSS
+        );
+
+        // Chunk per 200 baris (dengan lebar kolom persentase tetap total 100%)
+        // agar penggunaan memori mPDF tetap stabil saat ratusan/ribuan order dan garis kolom tetap sejajar.
+        $chunks = $rows->isEmpty() ? collect([collect()]) : $rows->chunk(200);
+        $lastChunkIndex = $chunks->count() - 1;
+
+        foreach ($chunks as $i => $chunk) {
+            if ($i > 0) {
+                $mpdf->AddPage();
             }
+            $mpdf->WriteHTML(
+                view($this->view.'report.overall-pdf')
+                    ->with($viewData)
+                    ->with('part', 'chunk')
+                    ->with('rows', $chunk)
+                    ->with('rowOffset', $i * 200)
+                    ->with('showTitle', $i === 0)
+                    ->with('withTotals', $i === $lastChunkIndex)
+                    ->render(),
+                HTMLParserMode::HTML_BODY
+            );
         }
 
         $filename = 'Laporan-Keseluruhan-'.date('Ymd').'.pdf';

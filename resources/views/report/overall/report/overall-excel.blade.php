@@ -10,77 +10,84 @@
     @php
         $startLabel = $startDate ? \Carbon\Carbon::parse($startDate)->format('d-m-Y') : '-';
         $endLabel = $endDate ? \Carbon\Carbon::parse($endDate)->format('d-m-Y') : '-';
-        $th = 'font-weight: bold; text-align: center; border: 1px solid #000;';
+        $statusLabel = fn (?string $status): string => match ($status) {
+            'paid' => 'Lunas',
+            'unpaid' => 'Belum Lunas',
+            default => 'Semua',
+        };
+        $factoryStatusLabel = $statusLabel($factoryStatus ?? null);
+        $vendorStatusLabel = $statusLabel($vendorStatus ?? null);
+        $searchText = trim((string) ($search ?? ''));
+        $totalRows = $totalRows ?? $rows->count();
         $totals = $totals ?? app(\App\Services\Report\OverallReportService::class)->sumRows($rows);
+        $printedAt = now()->format('d-m-Y H:i');
     @endphp
 
-    <table style="border-collapse: collapse; width: 100%;">
+    <table>
         <thead>
             <tr>
-                <th colspan="35" style="font-weight: bold; font-size: 16px; text-align: center; padding: 8px;">
-                    LAPORAN KESELURUHAN
+                <th colspan="35">LAPORAN KESELURUHAN — REKAP END-TO-END ORDER</th>
+            </tr>
+            <tr>
+                <th colspan="35">
+                    Periode Muat: {{ $startLabel }} s/d {{ $endLabel }}  |  Pabrik: {{ $customerName ?? 'Semua' }}  |  Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }}  |  Status Pabrik: {{ $factoryStatusLabel }}  |  Status Vendor: {{ $vendorStatusLabel }}@if ($searchText !== '')  |  Pencarian: {{ $searchText }}@endif  |  Total Order: {{ number_format($totalRows, 0, ',', '.') }}  |  Dicetak: {{ $printedAt }}
                 </th>
             </tr>
             <tr>
-                <th colspan="35" style="text-align: left; font-size: 11px; padding: 4px;">
-                    Periode Muat: {{ $startLabel }} s/d {{ $endLabel }} | Pabrik: {{ $customerName ?? 'Semua' }} | Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }}
-                </th>
+                <th rowspan="2">No</th>
+                <th colspan="8">INFO ORDER</th>
+                <th colspan="10">PABRIK (PIUTANG)</th>
+                <th colspan="4">KOMISI</th>
+                <th colspan="10">CUSTOMER / NOTA PEMBAYARAN VENDOR</th>
+                <th colspan="2">RINGKASAN</th>
             </tr>
             <tr>
-                <th rowspan="2" style="{{ $th }} background-color: #e2e8f0;">No</th>
-                <th colspan="8" style="{{ $th }} background-color: #e0e7ff;">Info Order</th>
-                <th colspan="10" style="{{ $th }} background-color: #d1fae5;">Pabrik</th>
-                <th colspan="4" style="{{ $th }} background-color: #fef3c7;">Komisi</th>
-                <th colspan="10" style="{{ $th }} background-color: #ffedd5;">Customer (Nota Pembayaran Vendor)</th>
-                <th colspan="2" style="{{ $th }} background-color: #f1f5f9;">Ringkasan</th>
-            </tr>
-            <tr>
-                <th style="{{ $th }} background-color: #eef2ff;">Tanggal Muat</th>
-                <th style="{{ $th }} background-color: #eef2ff;">No. Kendaraan</th>
-                <th style="{{ $th }} background-color: #eef2ff;">Pabrik</th>
-                <th style="{{ $th }} background-color: #eef2ff;">Jenis Barang</th>
-                <th style="{{ $th }} background-color: #eef2ff;">Dari</th>
-                <th style="{{ $th }} background-color: #eef2ff;">Tujuan</th>
-                <th style="{{ $th }} background-color: #eef2ff;">Pemilik Kendaraan</th>
-                <th style="{{ $th }} background-color: #eef2ff;">Nama Ekspedisi di Pabrik</th>
+                <th>Tanggal Muat</th>
+                <th>No. Kendaraan</th>
+                <th>Pabrik</th>
+                <th>Jenis Barang</th>
+                <th>Dari</th>
+                <th>Tujuan</th>
+                <th>Pemilik Kendaraan</th>
+                <th>Nama Ekspedisi di Pabrik</th>
 
-                <th style="{{ $th }} background-color: #ecfdf5;">Tonase</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Ongkos</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Jumlah</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Pajak</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Klaim</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Total Jumlah</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">No. Invoice</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">DP</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Tgl Bayar</th>
-                <th style="{{ $th }} background-color: #ecfdf5;">Lunas/Belum</th>
+                <th>Tonase</th>
+                <th>Ongkos</th>
+                <th>Jumlah</th>
+                <th>Pajak</th>
+                <th>Klaim</th>
+                <th>Total Jumlah</th>
+                <th>No. Invoice</th>
+                <th>DP</th>
+                <th>Tgl Bayar</th>
+                <th>Lunas/Belum</th>
 
-                <th style="{{ $th }} background-color: #fefce8;">Nama</th>
-                <th style="{{ $th }} background-color: #fefce8;">Komisi</th>
-                <th style="{{ $th }} background-color: #fefce8;">Tgl Bayar</th>
-                <th style="{{ $th }} background-color: #fefce8;">Lunas/Belum</th>
+                <th>Nama</th>
+                <th>Komisi</th>
+                <th>Tgl Bayar</th>
+                <th>Lunas/Belum</th>
 
-                <th style="{{ $th }} background-color: #fff7ed;">Tonase Barang</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Ongkos Barang</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Jumlah Harga</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Pajak</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Total Jumlah</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Tgl Terima SJ</th>
-                <th style="{{ $th }} background-color: #fff7ed;">No. Nota Pembayaran</th>
-                <th style="{{ $th }} background-color: #fff7ed;">DP</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Tgl Bayar</th>
-                <th style="{{ $th }} background-color: #fff7ed;">Lunas/Belum</th>
+                <th>Tonase Barang</th>
+                <th>Ongkos Barang</th>
+                <th>Jumlah Harga</th>
+                <th>Pajak</th>
+                <th>Total Jumlah</th>
+                <th>Tgl Terima SJ</th>
+                <th>No. Nota Pembayaran</th>
+                <th>DP</th>
+                <th>Tgl Bayar</th>
+                <th>Lunas/Belum</th>
 
-                <th style="{{ $th }} background-color: #f8fafc;">Untung</th>
-                <th style="{{ $th }} background-color: #f8fafc;">Keterangan</th>
+                <th>Untung</th>
+                <th>Keterangan</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
-                    <td style="text-align: center;">{{ $loop->iteration }}</td>
-                    <td style="text-align: center;">{{ $row['order_date'] }}</td>
-                    <td style="text-align: center;">{{ $row['plate_number'] }}</td>
+                    <td>{{ $loop->iteration }}</td>
+                    <td>{{ $row['order_date'] }}</td>
+                    <td>{{ $row['plate_number'] }}</td>
                     <td>{{ $row['customer_name'] }}</td>
                     <td>{{ $row['material_name'] }}</td>
                     <td>{{ $row['origin'] }}</td>
@@ -88,63 +95,63 @@
                     <td>{{ $row['fleet_owner'] }}</td>
                     <td>{{ $row['expedition_name'] }}</td>
 
-                    <td style="text-align: right;">{{ $row['factory_tonase'] }}</td>
-                    <td style="text-align: right;">{{ $row['factory_oa'] }}</td>
-                    <td style="text-align: right;">{{ $row['factory_amount'] }}</td>
-                    <td style="text-align: right;">{{ $row['factory_tax'] }}</td>
-                    <td style="text-align: right;">{{ $row['factory_claim'] }}</td>
-                    <td style="text-align: right; font-weight: bold;">{{ $row['factory_total'] }}</td>
-                    <td style="text-align: center;">{{ $row['factory_invoice_no'] }}</td>
-                    <td style="text-align: right;">{{ $row['factory_dp'] }}</td>
-                    <td style="text-align: center;">{{ $row['factory_payment_date'] }}</td>
-                    <td style="text-align: center;">{{ $row['factory_status'] }}</td>
+                    <td>{{ $row['factory_tonase'] }}</td>
+                    <td>{{ $row['factory_oa'] }}</td>
+                    <td>{{ $row['factory_amount'] }}</td>
+                    <td>{{ $row['factory_tax'] }}</td>
+                    <td>{{ $row['factory_claim'] }}</td>
+                    <td>{{ $row['factory_total'] }}</td>
+                    <td>{{ $row['factory_invoice_no'] }}</td>
+                    <td>{{ $row['factory_dp'] }}</td>
+                    <td>{{ $row['factory_payment_date'] }}</td>
+                    <td>{{ $row['factory_status'] }}</td>
 
                     <td>{{ $row['commission_name'] }}</td>
-                    <td style="text-align: right;">{{ $row['commission_amount'] }}</td>
-                    <td style="text-align: center;">{{ $row['commission_payment_date'] }}</td>
-                    <td style="text-align: center;">{{ $row['commission_status'] }}</td>
+                    <td>{{ $row['commission_amount'] }}</td>
+                    <td>{{ $row['commission_payment_date'] }}</td>
+                    <td>{{ $row['commission_status'] }}</td>
 
-                    <td style="text-align: right;">{{ $row['vendor_tonase'] }}</td>
-                    <td style="text-align: right;">{{ $row['vendor_oa'] }}</td>
-                    <td style="text-align: right;">{{ $row['vendor_amount'] }}</td>
-                    <td style="text-align: right;">{{ $row['vendor_tax'] }}</td>
-                    <td style="text-align: right; font-weight: bold;">{{ $row['vendor_total'] }}</td>
-                    <td style="text-align: center;">{{ $row['vendor_return_date'] }}</td>
-                    <td style="text-align: center;">{{ $row['vendor_nota_no'] }}</td>
-                    <td style="text-align: right;">{{ $row['vendor_dp'] }}</td>
-                    <td style="text-align: center;">{{ $row['vendor_payment_date'] }}</td>
-                    <td style="text-align: center;">{{ $row['vendor_status'] }}</td>
+                    <td>{{ $row['vendor_tonase'] }}</td>
+                    <td>{{ $row['vendor_oa'] }}</td>
+                    <td>{{ $row['vendor_amount'] }}</td>
+                    <td>{{ $row['vendor_tax'] }}</td>
+                    <td>{{ $row['vendor_total'] }}</td>
+                    <td>{{ $row['vendor_return_date'] }}</td>
+                    <td>{{ $row['vendor_nota_no'] }}</td>
+                    <td>{{ $row['vendor_dp'] }}</td>
+                    <td>{{ $row['vendor_payment_date'] }}</td>
+                    <td>{{ $row['vendor_status'] }}</td>
 
-                    <td style="text-align: right; font-weight: bold;">{{ $row['profit'] }}</td>
+                    <td>{{ $row['profit'] }}</td>
                     <td>{{ $row['notes'] }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="35" style="text-align: center;">Tidak ada data</td>
+                    <td colspan="35">Tidak ada data</td>
                 </tr>
             @endforelse
             <tr>
-                <td colspan="9" style="text-align: right; font-weight: bold;">GRAND TOTAL</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_tonase'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_oa'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_amount'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_tax'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_claim'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_total'] }}</td>
+                <td colspan="9">GRAND TOTAL</td>
+                <td>{{ $totals['factory_tonase'] }}</td>
+                <td>{{ $totals['factory_oa'] }}</td>
+                <td>{{ $totals['factory_amount'] }}</td>
+                <td>{{ $totals['factory_tax'] }}</td>
+                <td>{{ $totals['factory_claim'] }}</td>
+                <td>{{ $totals['factory_total'] }}</td>
                 <td></td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['factory_dp'] }}</td>
+                <td>{{ $totals['factory_dp'] }}</td>
                 <td colspan="3"></td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['commission_amount'] }}</td>
+                <td>{{ $totals['commission_amount'] }}</td>
                 <td colspan="2"></td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_tonase'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_oa'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_amount'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_tax'] }}</td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_total'] }}</td>
+                <td>{{ $totals['vendor_tonase'] }}</td>
+                <td>{{ $totals['vendor_oa'] }}</td>
+                <td>{{ $totals['vendor_amount'] }}</td>
+                <td>{{ $totals['vendor_tax'] }}</td>
+                <td>{{ $totals['vendor_total'] }}</td>
                 <td colspan="2"></td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['vendor_dp'] }}</td>
+                <td>{{ $totals['vendor_dp'] }}</td>
                 <td colspan="2"></td>
-                <td style="text-align: right; font-weight: bold;">{{ $totals['profit'] }}</td>
+                <td>{{ $totals['profit'] }}</td>
                 <td></td>
             </tr>
         </tbody>

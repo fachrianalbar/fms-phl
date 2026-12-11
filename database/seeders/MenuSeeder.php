@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  *
  * Prinsip:
  *  - Grup level-1 mengikuti alur bisnis (Master → Operasional → Supplier →
- *    Inventory → Piutang → Hutang → Pembayaran → Bank → Laporan → Administrator).
+ *    Inventory → Piutang → Hutang → Pembayaran → Bank → Pajak → Laporan → Administrator).
  *  - `url` TIDAK diubah (harus cocok dengan route/controller).
  *  - Kolom `name` menu yang di-lookup via MenuService::getByName() TIDAK diubah
  *    (Order, Route, Customer, Fleet, Fleet Company, Location, Not Return Do,
@@ -40,8 +40,9 @@ class MenuSeeder extends Seeder
         ['code' => 'VENDOR', 'name' => 'Accounts Payable (Vendor)', 'nama' => 'Hutang (Vendor)', 'icon' => 'truck', 'sort' => 6],
         ['code' => 'DIRECT_PAYMENT', 'name' => 'Direct Payment', 'nama' => 'Pembayaran Langsung', 'icon' => 'credit-card', 'sort' => 7],
         ['code' => 'BANK', 'name' => 'Cash & Bank', 'nama' => 'Kas & Bank', 'icon' => 'book-open', 'sort' => 8],
-        ['code' => 'REPORT', 'name' => 'Reports', 'nama' => 'Laporan', 'icon' => 'clipboard', 'sort' => 9],
-        ['code' => 'ADMINISTRATOR', 'name' => 'System', 'nama' => 'Sistem', 'icon' => 'users', 'sort' => 10],
+        ['code' => 'TAX', 'name' => 'Tax', 'nama' => 'Pajak', 'icon' => 'percent', 'sort' => 9],
+        ['code' => 'REPORT', 'name' => 'Reports', 'nama' => 'Laporan', 'icon' => 'clipboard', 'sort' => 10],
+        ['code' => 'ADMINISTRATOR', 'name' => 'System', 'nama' => 'Sistem', 'icon' => 'users', 'sort' => 11],
     ];
 
     /**
@@ -115,6 +116,12 @@ class MenuSeeder extends Seeder
         ['code' => 'USER_BANK', 'name' => 'User Bank', 'nama' => 'Bank Pengguna', 'parentCode' => 'BANK', 'url' => 'bank/user-bank', 'sort' => 2],
         ['code' => 'BANK_BOOK', 'name' => 'Bank Book', 'nama' => 'Buku Bank', 'parentCode' => 'BANK', 'url' => 'bank/bank-book', 'sort' => 3],
 
+        // ── TAX (Pajak) ───────────────────────────────────────────────────
+        ['code' => 'TAX_DEDUCTION', 'name' => 'Tax Deduction', 'nama' => 'Potongan Pajak', 'parentCode' => 'TAX', 'url' => 'report/tax-deduction', 'sort' => 1],
+        ['code' => 'VENDOR_TAX_DEDUCTION', 'name' => 'Vendor Tax Deduction', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'TAX', 'url' => 'report/vendor-tax-deduction', 'sort' => 2],
+        ['code' => 'FACTORY_TAX_REPORT', 'name' => 'Factory Tax Report', 'nama' => 'Laporan Pajak Pabrik', 'parentCode' => 'TAX', 'url' => 'report/factory-tax', 'sort' => 3],
+        ['code' => 'VENDOR_TAX_REPORT', 'name' => 'Vendor Tax Report', 'nama' => 'Laporan Pajak Vendor', 'parentCode' => 'TAX', 'url' => 'report/vendor-tax', 'sort' => 4],
+
         // ── REPORT ────────────────────────────────────────────────────────
         ['code' => 'ORDER_DETAIL', 'name' => 'Order Detail', 'nama' => 'Detail Order', 'parentCode' => 'REPORT', 'url' => 'report/order-detail', 'sort' => 1],
         ['code' => 'OVERALL_REPORT', 'name' => 'Overall Report', 'nama' => 'Laporan Keseluruhan', 'parentCode' => 'REPORT', 'url' => 'report/overall', 'sort' => 2],
@@ -126,14 +133,10 @@ class MenuSeeder extends Seeder
         ['code' => 'MAINTENANCE_SUPPLIER', 'name' => 'Maintenance Per Supplier', 'nama' => 'Perawatan Per Suplier', 'parentCode' => 'REPORT', 'url' => 'report/maintenance-supplier', 'sort' => 8],
         ['code' => 'MAINTENANCE_COMPANY', 'name' => 'Maintenance Per Fleet Company', 'nama' => 'Perawatan Per Perusahaan', 'parentCode' => 'REPORT', 'url' => 'report/maintenance-company-internal', 'sort' => 9],
         ['code' => 'RECEIVABLE_AGING', 'name' => 'Receivable Aging', 'nama' => 'Umur Piutang', 'parentCode' => 'REPORT', 'url' => 'report/receivable-aging', 'sort' => 10],
-        ['code' => 'FACTORY_TAX_REPORT', 'name' => 'Factory Tax Report', 'nama' => 'Laporan Pajak Pabrik', 'parentCode' => 'REPORT', 'url' => 'report/factory-tax', 'sort' => 11],
-        ['code' => 'VENDOR_TAX_REPORT', 'name' => 'Vendor Tax Report', 'nama' => 'Laporan Pajak Vendor', 'parentCode' => 'REPORT', 'url' => 'report/vendor-tax', 'sort' => 12],
-        ['code' => 'FREIGHT_RATE_REPORT', 'name' => 'Freight Rate List', 'nama' => 'Daftar Ongkos Angkut', 'parentCode' => 'REPORT', 'url' => 'report/freight-rates', 'sort' => 13],
-        ['code' => 'ITEM_PRICE_REPORT', 'name' => 'Item Price List', 'nama' => 'Daftar Harga Barang', 'parentCode' => 'REPORT', 'url' => 'report/item-prices', 'sort' => 14],
-        ['code' => 'DRIVER_LIST_REPORT', 'name' => 'Driver List', 'nama' => 'Daftar Supir', 'parentCode' => 'REPORT', 'url' => 'report/drivers', 'sort' => 15],
-        ['code' => 'TAX_DEDUCTION', 'name' => 'Tax Deduction', 'nama' => 'Potongan Pajak', 'parentCode' => 'REPORT', 'url' => 'report/tax-deduction', 'sort' => 16],
-        ['code' => 'VENDOR_TAX_DEDUCTION', 'name' => 'Vendor Tax Deduction', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'REPORT', 'url' => 'report/vendor-tax-deduction', 'sort' => 17],
-        ['code' => 'SUPPLIER_PAYMENT_REPORT', 'name' => 'Supplier Payment Report', 'nama' => 'Laporan Pembayaran Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier-payment', 'sort' => 18],
+        ['code' => 'FREIGHT_RATE_REPORT', 'name' => 'Freight Rate List', 'nama' => 'Daftar Ongkos Angkut', 'parentCode' => 'REPORT', 'url' => 'report/freight-rates', 'sort' => 11],
+        ['code' => 'ITEM_PRICE_REPORT', 'name' => 'Item Price List', 'nama' => 'Daftar Harga Barang', 'parentCode' => 'REPORT', 'url' => 'report/item-prices', 'sort' => 12],
+        ['code' => 'DRIVER_LIST_REPORT', 'name' => 'Driver List', 'nama' => 'Daftar Supir', 'parentCode' => 'REPORT', 'url' => 'report/drivers', 'sort' => 13],
+        ['code' => 'SUPPLIER_PAYMENT_REPORT', 'name' => 'Supplier Payment Report', 'nama' => 'Laporan Pembayaran Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier-payment', 'sort' => 14],
 
         // ── ADMINISTRATOR ─────────────────────────────────────────────────
         ['code' => 'USER', 'name' => 'User', 'nama' => 'Pengguna', 'parentCode' => 'ADMINISTRATOR', 'url' => 'administrator/user', 'sort' => 1],

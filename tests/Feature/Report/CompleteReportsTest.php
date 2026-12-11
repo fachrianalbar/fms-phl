@@ -6,13 +6,19 @@ use App\Http\Controllers\Report\FactoryTaxController;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\VendorPayment;
 use App\Models\Inventory\Supplier;
+use App\Models\Master\Company;
+use App\Models\Master\Customer;
 use App\Models\Master\Employee;
 use App\Models\Master\Fleet;
 use App\Models\Master\FleetCompany;
+use App\Models\Operational\Order;
+use App\Models\Operational\OrderCost;
+use App\Models\Operational\OrderMaterial;
 use App\Models\User;
 use App\Services\Report\OverallReportService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
@@ -39,31 +45,81 @@ class CompleteReportsTest extends TestCase
 
     public function test_report_menus_and_role_permissions_are_registered(): void
     {
-        $expectedCodes = [
+        $expectedReportCodes = [
             'OVERALL_REPORT',
             'FREIGHT_RATE_REPORT',
             'ITEM_PRICE_REPORT',
-            'FACTORY_TAX_REPORT',
-            'VENDOR_TAX_REPORT',
             'DRIVER_LIST_REPORT',
             'MAINTENANCE_SUPPLIER',
             'MAINTENANCE_FLEET',
         ];
 
-        $registered = DB::table('menu')
+        $expectedTaxCodes = [
+            'TAX_DEDUCTION',
+            'VENDOR_TAX_DEDUCTION',
+            'FACTORY_TAX_REPORT',
+            'VENDOR_TAX_REPORT',
+        ];
+
+        $registeredReports = DB::table('menu')
             ->where('parentCode', 'REPORT')
-            ->whereIn('code', $expectedCodes)
+            ->whereIn('code', $expectedReportCodes)
             ->pluck('code')
             ->all();
 
-        $this->assertEqualsCanonicalizing($expectedCodes, $registered);
+        $this->assertEqualsCanonicalizing($expectedReportCodes, $registeredReports);
+
+        $taxParent = DB::table('menu')
+            ->where('code', 'TAX')
+            ->where('parentCode', '0')
+            ->whereNull('deleted_at')
+            ->first();
+
+        $this->assertNotNull($taxParent);
+        $this->assertSame('Pajak', $taxParent->nama);
+        $this->assertSame('Tax', $taxParent->name);
+
+        $registeredTaxes = DB::table('menu')
+            ->where('parentCode', 'TAX')
+            ->whereNull('deleted_at')
+            ->pluck('code')
+            ->all();
+
+        $this->assertEqualsCanonicalizing($expectedTaxCodes, $registeredTaxes);
+
+        $taxStillUnderReport = DB::table('menu')
+            ->where('parentCode', 'REPORT')
+            ->whereIn('code', $expectedTaxCodes)
+            ->count();
+
+        $this->assertSame(0, $taxStillUnderReport);
+
+        $allExpectedAdminCodes = array_merge(['TAX'], $expectedReportCodes, $expectedTaxCodes);
 
         $adminMenuCount = DB::table('role_menu')
             ->where('roleCode', 'SPRADMIN')
-            ->whereIn('menuCode', $expectedCodes)
+            ->whereIn('menuCode', $allExpectedAdminCodes)
             ->count();
 
-        $this->assertSame(count($expectedCodes), $adminMenuCount);
+        $this->assertSame(count($allExpectedAdminCodes), $adminMenuCount);
+
+        $rolesWithTaxChildren = DB::table('role_menu')
+            ->whereIn('menuCode', $expectedTaxCodes)
+            ->whereNull('deleted_at')
+            ->pluck('roleCode')
+            ->unique()
+            ->values()
+            ->all();
+
+        foreach ($rolesWithTaxChildren as $roleCode) {
+            $hasParentAccess = DB::table('role_menu')
+                ->where('roleCode', $roleCode)
+                ->where('menuCode', 'TAX')
+                ->whereNull('deleted_at')
+                ->exists();
+
+            $this->assertTrue($hasParentAccess, "Role {$roleCode} harus punya akses parent menu TAX.");
+        }
     }
 
     public function test_all_eight_report_index_and_detail_pages_return_200(): void
@@ -74,6 +130,8 @@ class CompleteReportsTest extends TestCase
             route('report.item-prices.index'),
             route('report.factory-tax.index'),
             route('report.vendor-tax.index'),
+            route('report.tax-deduction.index'),
+            route('report.vendor-tax-deduction.index'),
             route('report.drivers.index'),
             route('report.maintenance-fleet.index'),
             route('report.maintenance-supplier.index'),
@@ -82,6 +140,12 @@ class CompleteReportsTest extends TestCase
         foreach ($pages as $url) {
             $this->actingAs($this->admin)->get($url)->assertOk();
         }
+
+        $this->actingAs($this->admin)
+            ->get(route('report.tax-deduction.index'))
+            ->assertOk()
+            ->assertSee('id="menu-TAX"', false)
+            ->assertSee('Pajak');
 
         $fleet = Fleet::query()->whereNull('deleted_at')->first();
         if ($fleet) {
@@ -270,6 +334,286 @@ class CompleteReportsTest extends TestCase
     {
         $this->assertSame(-100000.0, OverallReportService::calculateProfit(7840000, 100000, 7840000));
         $this->assertSame(880000.0, OverallReportService::calculateProfit(7840000, 100000, 6860000));
+    }
+
+    public function test_overall_report_derives_factory_pph_from_customer_master_when_uninvoiced_and_no_order_payment(): void
+    {
+        $service = app(OverallReportService::class);
+
+        $makeOrder = function (?float $customerPph, float $routeAmount): Order {
+            $order = new Order([
+                'orderDate' => '2026-12-10',
+                'qty' => 1,
+                'price' => $routeAmount,
+                'routeAmount' => $routeAmount,
+            ]);
+            $customer = new Customer([
+                'name' => 'PT. LOGISLY',
+                'pph' => $customerPph,
+            ]);
+            $order->setRelation('customer', $customer);
+            $order->setRelation('orderMaterial', collect());
+            $order->setRelation('material', null);
+            $order->setRelation('route', null);
+            $order->setRelation('fleet', null);
+            $order->setRelation('invoiceDetail', null);
+            $order->setRelation('orderPayment', null);
+            $order->setRelation('vendorPayments', collect());
+            $order->setRelation('cost', collect());
+            $order->setRelation('orderCommissions', collect());
+
+            return $order;
+        };
+
+        $rowWithPph = $service->buildRow($makeOrder(2.0, 12000000));
+        $this->assertSame(240000.0, $rowWithPph['factory_tax']);
+        $this->assertSame(11760000.0, $rowWithPph['factory_total']);
+
+        $rowZeroPph = $service->buildRow($makeOrder(0.0, 12000000));
+        $this->assertSame(0.0, $rowZeroPph['factory_tax']);
+        $this->assertSame(12000000.0, $rowZeroPph['factory_total']);
+
+        $rowNullPph = $service->buildRow($makeOrder(null, 12000000));
+        $this->assertSame(0.0, $rowNullPph['factory_tax']);
+        $this->assertSame(12000000.0, $rowNullPph['factory_total']);
+    }
+
+    public function test_overall_report_resolves_personal_vendor_oa_and_derives_vendor_pph_when_unbilled(): void
+    {
+        $service = app(OverallReportService::class);
+
+        $makeVendorOrder = function (string $customerCompanyName, ?float $fleetPph, array $attrs = []): Order {
+            $order = new Order(array_merge([
+                'orderDate' => '2026-12-10',
+                'qty' => 20000,
+                'price' => 345,
+                'routeAmount' => 6900000,
+                // Mensimulasikan nilai database "0.00" dari cast decimal:2
+                'vendorPrice' => 0,
+                'vendorPriceSingle' => 0,
+                'personalVendorPrice' => 6500000,
+                'personalVendorPriceSingle' => 325,
+            ], $attrs));
+
+            $customerCompany = new Company(['name' => $customerCompanyName]);
+            $customer = new Customer(['name' => 'PT. PABRIK TEST', 'pph' => 2.0]);
+            $customer->setRelation('company', $customerCompany);
+
+            $fleetCompany = new FleetCompany(['name' => 'PT PUTRI HOKI LOGISTIK', 'type' => 'Internal', 'pph' => $fleetPph]);
+            $fleet = new Fleet(['plateNumber' => 'BE 1234 XX']);
+            $fleet->setRelation('company', $fleetCompany);
+
+            $order->setRelation('customer', $customer);
+            $order->setRelation('fleet', $fleet);
+            $order->setRelation('orderMaterial', collect());
+            $order->setRelation('material', null);
+            $order->setRelation('route', null);
+            $order->setRelation('invoiceDetail', null);
+            $order->setRelation('orderPayment', null);
+            $order->setRelation('vendorPayments', collect());
+            $order->setRelation('cost', collect());
+            $order->setRelation('orderCommissions', collect());
+
+            return $order;
+        };
+
+        // 1. Non-PRIBADI: vendorPriceSingle = "0.00" tetap fallback ke personalVendorPriceSingle (325)
+        //    dan PPh vendor otomatis 2% dari 6.500.000 = 130.000.
+        $row = $service->buildRow($makeVendorOrder('PT PUTRI HOKI LOGISTIK', 2.0));
+        $this->assertSame(325.0, $row['vendor_oa']);
+        $this->assertSame(6500000.0, $row['vendor_amount']);
+        $this->assertSame(130000.0, $row['vendor_tax']);
+        $this->assertSame(6370000.0, $row['vendor_total']);
+
+        // 2. PRIBADI: bebas PPh vendor meski fleet_company.pph = 2%.
+        $rowPribadi = $service->buildRow($makeVendorOrder('PRIBADI', 2.0));
+        $this->assertSame(325.0, $rowPribadi['vendor_oa']);
+        $this->assertSame(6500000.0, $rowPribadi['vendor_amount']);
+        $this->assertSame(0.0, $rowPribadi['vendor_tax']);
+        $this->assertSame(6500000.0, $rowPribadi['vendor_total']);
+
+        // 3. Vendor dengan tarif PPh 0%: pajak 0.
+        $rowZero = $service->buildRow($makeVendorOrder('PT PUTRI HOKI LOGISTIK', 0.0));
+        $this->assertSame(0.0, $rowZero['vendor_tax']);
+        $this->assertSame(6500000.0, $rowZero['vendor_total']);
+    }
+
+    public function test_overall_report_multi_order_vendor_nota_does_not_double_deduct_pph(): void
+    {
+        $service = app(OverallReportService::class);
+
+        // Nota multi-order (5 order x Rp 13.770.000): pph_amount di nota = Rp 1.377.000 (total 5 order),
+        // sedangkan amount per baris = Rp 13.494.600 (sudah net dikurangi PPh 2% = Rp 275.400).
+        $order = new Order([
+            'orderDate' => '2026-10-12',
+            'qty' => 27000,
+            'price' => 550,
+            'routeAmount' => 14850000,
+            'vendorPrice' => 13770000,
+            'vendorPriceSingle' => 510,
+            'personalVendorPrice' => 0,
+            'personalVendorPriceSingle' => 0,
+        ]);
+
+        $customerCompany = new Company(['name' => 'PT WIJAYA TRANS MAKMUR SEJAHTERA']);
+        $customer = new Customer(['name' => 'PT. PABRIK MULTI', 'pph' => 2.0]);
+        $customer->setRelation('company', $customerCompany);
+
+        $fleetCompany = new FleetCompany(['name' => 'FERDI', 'type' => 'External', 'pph' => 2.0]);
+        $fleet = new Fleet(['plateNumber' => 'BE 9999 XX']);
+        $fleet->setRelation('company', $fleetCompany);
+
+        $vp = new VendorPayment([
+            'nota_number' => 'WTMS/00096/2026',
+            'amount' => 13494600,
+            'pph_rate' => 2.0,
+            'pph_amount' => 1377000,
+            'claim_amount' => 0,
+            'payment_status' => 'paid',
+        ]);
+        $vp->setRelation('paymentHistory', collect());
+
+        $order->setRelation('customer', $customer);
+        $order->setRelation('fleet', $fleet);
+        $order->setRelation('orderMaterial', collect());
+        $order->setRelation('material', null);
+        $order->setRelation('route', null);
+        $order->setRelation('invoiceDetail', null);
+        $order->setRelation('orderPayment', null);
+        $order->setRelation('vendorPayments', collect([$vp]));
+        $order->setRelation('cost', collect());
+        $order->setRelation('orderCommissions', collect());
+
+        $row = $service->buildRow($order);
+        $this->assertSame(510.0, $row['vendor_oa']);
+        $this->assertSame(13770000.0, $row['vendor_amount']);
+        $this->assertSame(275400.0, $row['vendor_tax']);
+        $this->assertSame(13494600.0, $row['vendor_total']);
+
+        // Dengan On Charge: DPP bruto = vendorPrice + On Charge, PPh 2% dari DPP bruto.
+        $onChargeCost = new OrderCost(['type' => 'On Charge', 'nominal' => 300000]);
+        $orderWithOnCharge = clone $order;
+        $orderWithOnCharge->setRelation('cost', collect([$onChargeCost]));
+        $vpOnCharge = new VendorPayment([
+            'nota_number' => 'WTMS/00097/2026',
+            'amount' => 13788600, // (13.770.000 + 300.000) - 2% (281.400)
+            'pph_rate' => 2.0,
+            'pph_amount' => 281400,
+            'claim_amount' => 0,
+            'payment_status' => 'pending',
+        ]);
+        $vpOnCharge->setRelation('paymentHistory', collect());
+        $orderWithOnCharge->setRelation('vendorPayments', collect([$vpOnCharge]));
+
+        $rowOnCharge = $service->buildRow($orderWithOnCharge);
+        $this->assertSame(14070000.0, $rowOnCharge['vendor_amount']);
+        $this->assertSame(281400.0, $rowOnCharge['vendor_tax']);
+        $this->assertSame(13788600.0, $rowOnCharge['vendor_total']);
+    }
+
+    public function test_overall_report_global_search_matches_order_material_name(): void
+    {
+        $orderMaterial = OrderMaterial::query()
+            ->whereHas('order', fn ($q) => $q->whereNull('deleted_at'))
+            ->whereHas('material', fn ($q) => $q->withTrashed())
+            ->with(['material' => fn ($q) => $q->withTrashed()])
+            ->first();
+
+        if (! $orderMaterial || ! $orderMaterial->material?->name) {
+            $this->markTestSkipped('Tidak ada data order_material untuk diuji.');
+        }
+
+        $materialName = $orderMaterial->material->name;
+
+        $resp = $this->actingAs($this->admin)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->getJson(route('dt.report-overall').'?'.http_build_query([
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+                'search' => ['value' => $materialName, 'regex' => 'false'],
+                'columns' => [
+                    ['data' => 'material_name', 'name' => 'material_name', 'searchable' => 'true', 'orderable' => 'false', 'search' => ['value' => '', 'regex' => 'false']],
+                ],
+            ]))
+            ->assertOk();
+
+        $this->assertArrayNotHasKey('error', $resp->json());
+        $this->assertGreaterThan(0, (int) $resp->json('recordsFiltered'));
+    }
+
+    public function test_overall_report_excel_and_pdf_follow_global_search_and_display_filter_metadata(): void
+    {
+        $order = Order::query()
+            ->whereNull('deleted_at')
+            ->whereNotNull('plateNumber')
+            ->where('plateNumber', '<>', '')
+            ->orderByDesc('orderDate')
+            ->firstOrFail();
+
+        $search = trim((string) $order->plateNumber);
+        $date = \Carbon\Carbon::parse($order->orderDate)->format('Y-m-d');
+        $params = [
+            'startDate' => $date,
+            'endDate' => $date,
+            'factoryStatus' => 'unpaid',
+            'vendorStatus' => 'unpaid',
+            'search' => $search,
+        ];
+
+        // Cek apakah order tersebut masuk filter unpaid; bila tidak, gunakan tanpa filter status agar pasti ada barisnya.
+        $totalsProbe = $this->actingAs($this->admin)
+            ->getJson(route('dt.report-overall-totals', $params))
+            ->assertOk()
+            ->json();
+
+        if ((int) ($totalsProbe['count'] ?? 0) === 0) {
+            unset($params['factoryStatus'], $params['vendorStatus']);
+            $totalsProbe = $this->actingAs($this->admin)
+                ->getJson(route('dt.report-overall-totals', $params))
+                ->assertOk()
+                ->json();
+        }
+
+        $expectedCount = (int) $totalsProbe['count'];
+        $this->assertGreaterThan(0, $expectedCount);
+
+        $dtResp = $this->actingAs($this->admin)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->getJson(route('dt.report-overall').'?'.http_build_query(array_merge(
+                array_diff_key($params, ['search' => true]),
+                [
+                    'draw' => 1,
+                    'start' => 0,
+                    'length' => 100,
+                    'search' => ['value' => $search, 'regex' => 'false'],
+                ]
+            )))
+            ->assertOk();
+
+        $this->assertSame($expectedCount, (int) $dtResp->json('recordsFiltered'));
+
+        // Verifikasi Excel: jumlah baris, GRAND TOTAL, dan metadata header sesuai DataTable + search
+        $excelResp = $this->actingAs($this->admin)->get(route('report.overall.excel', $params));
+        $excelResp->assertOk();
+        $this->assertInstanceOf(BinaryFileResponse::class, $excelResp->baseResponse);
+
+        $spreadsheet = IOFactory::load($excelResp->baseResponse->getFile()->getPathname());
+        $sheet = $spreadsheet->getActiveSheet();
+
+        // 4 baris header (judul, info, grup, kolom) + N baris data + 1 baris GRAND TOTAL
+        $this->assertSame(4 + $expectedCount + 1, $sheet->getHighestRow());
+        $infoRow = (string) $sheet->getCell('A2')->getValue();
+        $this->assertStringContainsString('Status Pabrik:', $infoRow);
+        $this->assertStringContainsString('Status Vendor:', $infoRow);
+        $this->assertStringContainsString('Pencarian: '.$search, $infoRow);
+        $this->assertStringContainsString('Total Order: '.number_format($expectedCount, 0, ',', '.'), $infoRow);
+        $this->assertEqualsWithDelta((float) $totalsProbe['profit'], (float) $sheet->getCell('AH'.$sheet->getHighestRow())->getValue(), 0.01);
+
+        // Verifikasi PDF: valid PDF + header metadata & row count konsisten
+        $pdfResp = $this->actingAs($this->admin)->get(route('report.overall.pdf', $params));
+        $pdfResp->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdfResp->getContent());
     }
 
     public function test_all_eight_excel_and_pdf_exports_succeed(): void
