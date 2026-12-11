@@ -19,7 +19,7 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
  * Export Excel Laporan Pembayaran Supplier: satu sheet per supplier,
  * blok perusahaan armada berdampingan seperti rekap manual staf
  * (Mobil PT Wijaya | Mobil Pribadi | Mobil PT PHL), kolom
- * Tanggal - Plat Mobil - Harga, total per blok di bawahnya.
+ * PO - Tanggal - Plat Mobil - Harga, total per blok di bawahnya.
  */
 class SupplierPaymentReportExport implements WithMultipleSheets
 {
@@ -44,8 +44,8 @@ class SupplierPaymentReportExport implements WithMultipleSheets
 
 class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, WithTitle
 {
-    /** Kolom awal tiap blok (A, E, I, M) — blok selebar 3 kolom + 1 kolom jarak. */
-    private const BLOCK_STARTS = [1, 5, 9, 13];
+    /** Kolom awal tiap blok (A, F, K, P) — blok selebar 4 kolom + 1 kolom jarak. */
+    private const BLOCK_STARTS = [1, 6, 11, 16];
 
     public function __construct(
         private readonly ?array $supplier,
@@ -69,7 +69,7 @@ class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, Wit
         $sheet = [];
         // Baris 1-4: judul per blok
         foreach ([0, 1, 2, 3] as $headerRow) {
-            $row = array_fill(0, 15, null);
+            $row = array_fill(0, 20, null);
             foreach ($blocks->values() as $i => $block) {
                 $col = self::BLOCK_STARTS[$i] - 1;
                 $row[$col] = match ($headerRow) {
@@ -82,38 +82,40 @@ class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, Wit
             $sheet[] = $row;
         }
         // Baris 5: header kolom
-        $row = array_fill(0, 15, null);
+        $row = array_fill(0, 20, null);
         foreach ($blocks->values() as $i => $block) {
             $col = self::BLOCK_STARTS[$i] - 1;
-            $row[$col] = 'Tanggal';
-            $row[$col + 1] = 'Plat mobil';
-            $row[$col + 2] = 'Harga';
+            $row[$col] = 'PO';
+            $row[$col + 1] = 'Tanggal';
+            $row[$col + 2] = 'Plat mobil';
+            $row[$col + 3] = 'Harga';
         }
         $sheet[] = $row;
 
         // Baris data
         for ($r = 0; $r < $maxRows; $r++) {
-            $row = array_fill(0, 15, null);
+            $row = array_fill(0, 20, null);
             foreach ($blocks->values() as $i => $block) {
                 $item = $block['rows']->get($r);
                 if (! $item) {
                     continue;
                 }
                 $col = self::BLOCK_STARTS[$i] - 1;
-                $row[$col] = Carbon::parse($item->date)->format('d/m/Y');
-                $row[$col + 1] = $item->plateNumber;
-                $row[$col + 2] = (float) $item->amount;
+                $row[$col] = $item->poCodes ?: '-';
+                $row[$col + 1] = Carbon::parse($item->date)->format('d/m/Y');
+                $row[$col + 2] = $item->plateNumber;
+                $row[$col + 3] = (float) $item->amount;
             }
             $sheet[] = $row;
         }
 
         // Baris TOTAL + status
-        $totalRow = array_fill(0, 15, null);
-        $statusRow = array_fill(0, 15, null);
+        $totalRow = array_fill(0, 20, null);
+        $statusRow = array_fill(0, 20, null);
         foreach ($blocks->values() as $i => $block) {
             $col = self::BLOCK_STARTS[$i] - 1;
             $totalRow[$col] = 'TOTAL';
-            $totalRow[$col + 2] = (float) $block['total'];
+            $totalRow[$col + 3] = (float) $block['total'];
             $statusRow[$col] = $block['rows']->isEmpty()
                 ? '-'
                 : ($block['allPaid'] ? 'LUNAS' : 'Belum lunas');
@@ -136,7 +138,7 @@ class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, Wit
                 foreach ($blocks->values() as $i => $block) {
                     $start = self::BLOCK_STARTS[$i];
                     $startLetter = chr(64 + $start);
-                    $endLetter = chr(64 + $start + 2);
+                    $endLetter = chr(64 + $start + 3);
 
                     foreach ([1, 2, 3] as $headerRow) {
                         $sheet->mergeCells("{$startLetter}{$headerRow}:{$endLetter}{$headerRow}");
@@ -149,7 +151,7 @@ class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, Wit
                         ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('E2E8F0');
 
                     $totalRow = 5 + $maxRows + 1;
-                    $sheet->mergeCells("{$startLetter}{$totalRow}:".chr(64 + $start + 1)."{$totalRow}");
+                    $sheet->mergeCells("{$startLetter}{$totalRow}:".chr(64 + $start + 2)."{$totalRow}");
                     $sheet->getStyle("{$startLetter}{$totalRow}:{$endLetter}{$totalRow}")->getFont()->setBold(true);
                     $sheet->getStyle("{$startLetter}".($totalRow + 1))->getFont()->setBold(true);
 

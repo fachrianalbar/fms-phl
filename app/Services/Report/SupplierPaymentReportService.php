@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
  * Laporan Pembayaran Supplier ala rekap manual staf:
  * per supplier, baris pemakaian maintenance dikelompokkan per perusahaan
  * armada (Mobil PT Wijaya / Mobil Pribadi / Mobil PT PHL / lainnya),
- * kolom Tanggal - Plat Mobil - Harga, dengan total per kelompok.
+ * kolom PO - Tanggal - Plat Mobil - Harga, dengan total per kelompok.
  *
  * Supplier efektif per baris mengikuti MaintenancePaymentStatusService:
  * supplier PO tertaut (maintenance_purchase), fallback supplier master item.
@@ -52,7 +52,7 @@ class SupplierPaymentReportService
                 'maintenance.date as date',
                 'fleet.plateNumber as plateNumber',
                 'fleet_company.name as fleetCompanyName',
-                'item.name as itemName',
+                'mps.poCodes as poCodes',
                 'maintenance_detail.qty as qty',
                 'maintenance_detail.price as price',
                 DB::raw(MaintenancePaymentStatusService::LINE_AMOUNT.' as amount'),

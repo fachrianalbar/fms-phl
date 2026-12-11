@@ -161,7 +161,7 @@ class SupplierPaymentReportController extends Controller
         }
         $head .= '</tr><tr>';
         foreach ($blocks as $block) {
-            $head .= '<th>Tanggal</th><th>Plat mobil</th><th>Item</th><th class="r">Harga</th>';
+            $head .= '<th>PO</th><th>Tanggal</th><th>Plat mobil</th><th class="r">Harga</th>';
         }
         $head .= '</tr>';
 
@@ -174,12 +174,9 @@ class SupplierPaymentReportController extends Controller
                     $body .= '<td colspan="4"></td>';
                     continue;
                 }
-                $qty = (float) $row->qty > 1
-                    ? ' x'.rtrim(rtrim(number_format((float) $row->qty, 1, ',', '.'), '0'), ',')
-                    : '';
-                $body .= '<td>'.date('d/m/Y', strtotime($row->date)).'</td>'
+                $body .= '<td><span class="dot-'.$row->paymentStatus.'">&#9679;</span> '.e($row->poCodes ?: '-').'</td>'
+                    .'<td>'.date('d/m/Y', strtotime($row->date)).'</td>'
                     .'<td><b>'.e($row->plateNumber).'</b></td>'
-                    .'<td><span class="dot-'.$row->paymentStatus.'">&#9679;</span> '.e($row->itemName).$qty.'</td>'
                     .'<td class="r">'.number_format($row->amount, 0, ',', '.').'</td>';
             }
             $body .= '</tr>';

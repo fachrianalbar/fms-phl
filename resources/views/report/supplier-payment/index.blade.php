@@ -17,15 +17,17 @@
             position: sticky; bottom: 0;
             background: #f8fafc; box-shadow: inset 0 1px 0 #e2e8f0;
         }
-        .sp-block-table table { font-size: .8rem; table-layout: fixed; width: 100%; }
-        .sp-block-table th:nth-child(1), .sp-block-table td:nth-child(1) { width: 72px; }
-        .sp-block-table th:nth-child(2), .sp-block-table td:nth-child(2) { width: 88px; }
-        .sp-block-table th:nth-child(4), .sp-block-table td:nth-child(4) { width: 106px; }
+        .sp-block-table table { font-size: .75rem; table-layout: fixed; width: 100%; }
+        .sp-block-table th:nth-child(1), .sp-block-table td:nth-child(1) { width: 34%; }
+        .sp-block-table th:nth-child(2), .sp-block-table td:nth-child(2) { width: 20%; }
+        .sp-block-table th:nth-child(3), .sp-block-table td:nth-child(3) { width: 23%; }
+        .sp-block-table th:nth-child(4), .sp-block-table td:nth-child(4) { width: 23%; }
         .sp-item { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .sp-block-table td, .sp-block-table th { padding: .35rem .5rem; vertical-align: middle; }
-        .sp-amount { font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: .75rem !important; }
+        .sp-block-table td, .sp-block-table th { padding: .3rem .35rem; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
+        .sp-amount { font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: .4rem !important; }
         .sp-dot { display:inline-block; width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
         .sp-dot-lunas { background:#198754; } .sp-dot-belum { background:#f59e0b; } .sp-dot-none { background:#adb5bd; }
+        @media (max-width: 991.98px) { .sp-block-table table { font-size: .68rem; } }
         .sp-supplier-toggle { cursor: pointer; }
         .sp-supplier-toggle .mdi-chevron-down { transition: transform .2s ease; }
         .sp-supplier-toggle[aria-expanded="true"] .mdi-chevron-down { transform: rotate(180deg); }
@@ -208,28 +210,25 @@
                                                 <table class="table table-sm table-striped mb-0 align-middle">
                                                     <thead>
                                                         <tr>
+                                                            <th>PO</th>
                                                             <th>Tanggal</th>
                                                             <th>Plat mobil</th>
-                                                            <th>Item</th>
                                                             <th class="text-end">Harga</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         @forelse ($block['rows'] as $row)
                                                             <tr>
+                                                                <td>
+                                                                    <span class="d-flex align-items-center gap-1" style="min-width:0">
+                                                                    <span class="sp-dot sp-dot-{{ $row->paymentStatus }}" title="{{ $statusLabels[$row->paymentStatus] }}"></span>
+                                                                    <span class="sp-item" title="{{ $row->poCodes ?: '-' }}">{{ $row->poCodes ?: '-' }}</span>
+                                                                    </span>
+                                                                </td>
                                                                 <td class="text-nowrap">
                                                                     {{ \Carbon\Carbon::parse($row->date)->format('d/m/Y') }}
                                                                 </td>
                                                                 <td class="text-nowrap fw-semibold">{{ $row->plateNumber }}</td>
-                                                                <td>
-                                                                    <span class="d-flex align-items-center gap-1" style="min-width:0">
-                                                                    <span class="sp-dot sp-dot-{{ $row->paymentStatus }}" title="{{ $statusLabels[$row->paymentStatus] }}"></span>
-                                                                    <span class="sp-item" title="{{ $row->itemName }}">{{ $row->itemName }}</span>
-                                                                    @if ((float) $row->qty > 1)
-                                                                        <small class="text-muted">x{{ rtrim(rtrim(number_format((float) $row->qty, 1, ',', '.'), '0'), ',') }}</small>
-                                                                    @endif
-                                                                    </span>
-                                                                </td>
                                                                 <td class="text-end sp-amount">
                                                                     {{ number_format($row->amount, 0, ',', '.') }}
                                                                 </td>
