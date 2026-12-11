@@ -8,11 +8,45 @@
 @push('style')
     @include('report.partials.maintenance-report-style')
     <style>
+        #dt-overall {
+            width: max-content !important;
+            min-width: 100%;
+        }
+
+        #dt-overall thead th {
+            padding: 10px 18px;
+        }
+
         #dt-overall thead tr.group-header th {
             text-align: center;
             font-size: 11.5px;
             letter-spacing: 0.6px;
+            padding: 9px 18px;
             border-right: 1px solid #cbd5e1;
+        }
+
+        #dt-overall thead tr:not(.group-header) th {
+            border-right: 1px solid #e2e8f0;
+        }
+
+        #dt-overall tbody td {
+            padding: 8px 18px;
+            border-right: 1px solid #f1f5f9;
+        }
+
+        #dt-overall th.col-no { min-width: 56px; }
+        #dt-overall th.col-date { min-width: 120px; }
+        #dt-overall th.col-plate { min-width: 135px; }
+        #dt-overall th.col-text-sm { min-width: 135px; }
+        #dt-overall th.col-text-md { min-width: 175px; }
+        #dt-overall th.col-text-lg { min-width: 215px; }
+        #dt-overall th.col-qty { min-width: 95px; }
+        #dt-overall th.col-money { min-width: 145px; }
+        #dt-overall th.col-status { min-width: 125px; }
+
+        #dt-overall th.grp-end,
+        #dt-overall td.grp-end {
+            border-right: 2px solid #cbd5e1 !important;
         }
 
         #dt-overall thead th.grp-order { background-color: #eef2ff; color: #3730a3; }
@@ -20,8 +54,33 @@
         #dt-overall thead th.grp-commission { background-color: #fefce8; color: #854d0e; }
         #dt-overall thead th.grp-vendor { background-color: #fff7ed; color: #9a3412; }
         #dt-overall thead th.grp-summary { background-color: #f1f5f9; color: #0f172a; }
-        /* DataTables scrollX mengkloning tfoot ke scrollFoot; sembunyikan kloningnya agar GRAND TOTAL hanya tampil sekali */
-        #dt-overall_wrapper .dataTables_scrollFoot { display: none !important; }
+        #dt-overall tfoot td {
+            padding: 10px 18px;
+            white-space: nowrap;
+            font-size: 12.5px;
+            background-color: #f8fafc;
+            border-top: 2px solid #cbd5e1;
+            border-right: 1px solid #e2e8f0;
+        }
+        .overall-table-scroll {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        html[data-bs-theme="dark"] #dt-overall thead tr:not(.group-header) th,
+        html[data-bs-theme="dark"] #dt-overall tbody td,
+        html[data-bs-theme="dark"] #dt-overall tfoot td {
+            border-right-color: var(--bs-border-color) !important;
+        }
+        html[data-bs-theme="dark"] #dt-overall th.grp-end,
+        html[data-bs-theme="dark"] #dt-overall td.grp-end {
+            border-right-color: rgba(148, 163, 184, 0.45) !important;
+        }
+        html[data-bs-theme="dark"] #dt-overall tfoot td {
+            background-color: var(--bs-tertiary-bg) !important;
+            border-top-color: var(--bs-border-color) !important;
+            color: var(--bs-body-color) !important;
+        }
 
         html[data-bs-theme="dark"] #dt-overall thead th.grp-order { background-color: rgba(79, 70, 229, 0.25) !important; color: #c7d2fe !important; }
         html[data-bs-theme="dark"] #dt-overall thead th.grp-factory { background-color: rgba(16, 185, 129, 0.22) !important; color: #a7f3d0 !important; }
@@ -143,63 +202,63 @@
                     </div>
                 </div>
 
-                <div class="table-responsive custom-scrollbar">
+                <div>
                     <table class="table align-middle w-100 mb-0 maintenance-report-table" id="dt-overall">
                         <thead>
                             <tr class="group-header">
-                                <th rowspan="2" class="text-center">No</th>
-                                <th colspan="8" class="grp-order">Info Order</th>
-                                <th colspan="10" class="grp-factory">Pabrik (Piutang)</th>
-                                <th colspan="4" class="grp-commission">Komisi</th>
-                                <th colspan="10" class="grp-vendor">Customer / Nota Pembayaran Vendor</th>
+                                <th rowspan="2" class="text-center col-no grp-end">No</th>
+                                <th colspan="8" class="grp-order grp-end">Info Order</th>
+                                <th colspan="10" class="grp-factory grp-end">Pabrik (Piutang)</th>
+                                <th colspan="4" class="grp-commission grp-end">Komisi</th>
+                                <th colspan="10" class="grp-vendor grp-end">Customer / Nota Pembayaran Vendor</th>
                                 <th colspan="2" class="grp-summary">Ringkasan</th>
                             </tr>
                             <tr>
                                 {{-- Info Order (8) --}}
-                                <th class="text-center">Tanggal Muat</th>
-                                <th>No. Kendaraan</th>
-                                <th>Pabrik</th>
-                                <th>Jenis Barang</th>
-                                <th>Dari</th>
-                                <th>Tujuan</th>
-                                <th>Pemilik Kendaraan</th>
-                                <th>Nama Ekspedisi di Pabrik</th>
+                                <th class="text-center col-date">Tanggal Muat</th>
+                                <th class="col-plate">No. Kendaraan</th>
+                                <th class="col-text-md">Pabrik</th>
+                                <th class="col-text-md">Jenis Barang</th>
+                                <th class="col-text-sm">Dari</th>
+                                <th class="col-text-sm">Tujuan</th>
+                                <th class="col-text-lg">Pemilik Kendaraan</th>
+                                <th class="col-text-lg grp-end">Nama Ekspedisi di Pabrik</th>
                                 {{-- Pabrik (10) --}}
-                                <th class="text-end">Tonase</th>
-                                <th class="text-end">Ongkos</th>
-                                <th class="text-end">Jumlah</th>
-                                <th class="text-end">Pajak</th>
-                                <th class="text-end">Klaim</th>
-                                <th class="text-end">Total Jumlah</th>
-                                <th>No. Invoice</th>
-                                <th class="text-end">DP</th>
-                                <th class="text-center">Tgl Bayar</th>
-                                <th class="text-center">Lunas/Belum</th>
+                                <th class="text-end col-qty">Tonase</th>
+                                <th class="text-end col-money">Ongkos</th>
+                                <th class="text-end col-money">Jumlah</th>
+                                <th class="text-end col-money">Pajak</th>
+                                <th class="text-end col-money">Klaim</th>
+                                <th class="text-end col-money">Total Jumlah</th>
+                                <th class="col-text-md">No. Invoice</th>
+                                <th class="text-end col-money">DP</th>
+                                <th class="text-center col-date">Tgl Bayar</th>
+                                <th class="text-center col-status grp-end">Lunas/Belum</th>
                                 {{-- Komisi (4) --}}
-                                <th>Nama</th>
-                                <th class="text-end">Komisi</th>
-                                <th class="text-center">Tgl Bayar</th>
-                                <th class="text-center">Lunas/Belum</th>
+                                <th class="col-text-md">Nama</th>
+                                <th class="text-end col-money">Komisi</th>
+                                <th class="text-center col-date">Tgl Bayar</th>
+                                <th class="text-center col-status grp-end">Lunas/Belum</th>
                                 {{-- Vendor (10) --}}
-                                <th class="text-end">Tonase Barang</th>
-                                <th class="text-end">Ongkos Barang</th>
-                                <th class="text-end">Jumlah Harga</th>
-                                <th class="text-end">Pajak</th>
-                                <th class="text-end">Total Jumlah</th>
-                                <th class="text-center">Tgl Terima SJ</th>
-                                <th>No. Nota Pembayaran</th>
-                                <th class="text-end">DP</th>
-                                <th class="text-center">Tgl Bayar</th>
-                                <th class="text-center">Lunas/Belum</th>
+                                <th class="text-end col-qty">Tonase Barang</th>
+                                <th class="text-end col-money">Ongkos Barang</th>
+                                <th class="text-end col-money">Jumlah Harga</th>
+                                <th class="text-end col-money">Pajak</th>
+                                <th class="text-end col-money">Total Jumlah</th>
+                                <th class="text-center col-date">Tgl Terima SJ</th>
+                                <th class="col-text-md">No. Nota Pembayaran</th>
+                                <th class="text-end col-money">DP</th>
+                                <th class="text-center col-date">Tgl Bayar</th>
+                                <th class="text-center col-status grp-end">Lunas/Belum</th>
                                 {{-- Ringkasan (2) --}}
-                                <th class="text-end">Untung</th>
-                                <th>Keterangan</th>
+                                <th class="text-end col-money">Untung</th>
+                                <th class="col-text-lg">Keterangan</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
                         <tfoot>
                             <tr class="fw-bold">
-                                <td colspan="9" class="text-end">GRAND TOTAL</td>
+                                <td colspan="9" class="text-end grp-end">GRAND TOTAL</td>
                                 <td class="text-end font-monospace" data-total-key="factory_tonase" data-format="tonase">-</td>
                                 <td class="text-end font-monospace" data-total-key="factory_oa" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="factory_amount" data-format="rupiah">-</td>
@@ -208,9 +267,10 @@
                                 <td class="text-end font-monospace" data-total-key="factory_total" data-format="rupiah">-</td>
                                 <td></td>
                                 <td class="text-end font-monospace" data-total-key="factory_dp" data-format="rupiah">-</td>
-                                <td colspan="3"></td>
+                                <td colspan="2" class="grp-end"></td>
+                                <td></td>
                                 <td class="text-end font-monospace" data-total-key="commission_amount" data-format="rupiah">-</td>
-                                <td colspan="2"></td>
+                                <td colspan="2" class="grp-end"></td>
                                 <td class="text-end font-monospace" data-total-key="vendor_tonase" data-format="tonase">-</td>
                                 <td class="text-end font-monospace" data-total-key="vendor_oa" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="vendor_amount" data-format="rupiah">-</td>
@@ -218,7 +278,7 @@
                                 <td class="text-end font-monospace" data-total-key="vendor_total" data-format="rupiah">-</td>
                                 <td colspan="2"></td>
                                 <td class="text-end font-monospace" data-total-key="vendor_dp" data-format="rupiah">-</td>
-                                <td colspan="2"></td>
+                                <td colspan="2" class="grp-end"></td>
                                 <td class="text-end font-monospace" data-total-key="profit" data-format="rupiah">-</td>
                                 <td></td>
                             </tr>
@@ -277,9 +337,17 @@
             const table = $('#dt-overall').DataTable({
                 processing: true,
                 serverSide: true,
-                scrollX: true,
+                autoWidth: false,
                 pageLength: 25,
                 ordering: false,
+                dom: "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>><'row dt-row'<'col-sm-12'<'table-responsive custom-scrollbar overall-table-scroll'tr>>><'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
+                initComplete: function() {
+                    $('#dt-overall_wrapper .overall-table-scroll').attr({
+                        tabindex: '0',
+                        role: 'region',
+                        'aria-label': 'Tabel Laporan Keseluruhan'
+                    });
+                },
                 ajax: {
                     url: "{{ route('dt.report-overall') }}",
                     data: function(d) {
@@ -287,7 +355,7 @@
                     }
                 },
                 columns: [
-                    { data: 'DT_RowIndex', className: 'text-center', searchable: false },
+                    { data: 'DT_RowIndex', className: 'text-center grp-end', searchable: false },
                     { data: 'order_date', className: 'text-center font-monospace' },
                     { data: 'plate_number', className: 'font-monospace fw-semibold text-dark' },
                     { data: 'customer_name', className: 'fw-medium' },
@@ -295,7 +363,7 @@
                     { data: 'origin' },
                     { data: 'destination' },
                     { data: 'fleet_owner' },
-                    { data: 'expedition_name' },
+                    { data: 'expedition_name', className: 'grp-end' },
                     { data: 'factory_tonase', className: 'text-end font-monospace' },
                     { data: 'factory_oa', className: 'text-end font-monospace' },
                     { data: 'factory_amount', className: 'text-end font-monospace' },
@@ -305,11 +373,11 @@
                     { data: 'factory_invoice_no', className: 'font-monospace' },
                     { data: 'factory_dp', className: 'text-end font-monospace' },
                     { data: 'factory_payment_date', className: 'text-center font-monospace' },
-                    { data: 'factory_status', className: 'text-center' },
+                    { data: 'factory_status', className: 'text-center grp-end' },
                     { data: 'commission_name' },
                     { data: 'commission_amount', className: 'text-end font-monospace' },
                     { data: 'commission_payment_date', className: 'text-center font-monospace' },
-                    { data: 'commission_status', className: 'text-center' },
+                    { data: 'commission_status', className: 'text-center grp-end' },
                     { data: 'vendor_tonase', className: 'text-end font-monospace' },
                     { data: 'vendor_oa', className: 'text-end font-monospace' },
                     { data: 'vendor_amount', className: 'text-end font-monospace' },
@@ -319,7 +387,7 @@
                     { data: 'vendor_nota_no', className: 'font-monospace' },
                     { data: 'vendor_dp', className: 'text-end font-monospace' },
                     { data: 'vendor_payment_date', className: 'text-center font-monospace' },
-                    { data: 'vendor_status', className: 'text-center' },
+                    { data: 'vendor_status', className: 'text-center grp-end' },
                     { data: 'profit', className: 'text-end font-monospace' },
                     { data: 'notes' }
                 ],

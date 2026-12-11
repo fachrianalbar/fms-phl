@@ -120,7 +120,15 @@ class OverallReportService
             ? min(1.0, $factoryAmount / $invoiceBase)
             : ($invoiceOrderCount > 1 ? 1 / $invoiceOrderCount : 1.0);
 
-        $factoryTax = $invoice ? round((float) ($invoice->pphAmount ?? 0) * $shareRatio, 2) : 0.0;
+        if ($invoice) {
+            $factoryTax = round((float) ($invoice->pphAmount ?? 0) * $shareRatio, 2);
+        } elseif (isset($order->customer->pph) && (float) $order->customer->pph > 0) {
+            // Order belum punya invoice maupun nota pembayaran langsung:
+            // hitung estimasi PPh dari setting PPh master customer (selaras DirectPaymentService).
+            $factoryTax = round($factoryAmount * ((float) $order->customer->pph / 100), 2);
+        } else {
+            $factoryTax = 0.0;
+        }
         $factoryClaim = $invoice ? round((float) $invoice->claims->sum('amount') * $shareRatio, 2) : 0.0;
         $factoryTotal = $factoryAmount - $factoryTax - $factoryClaim;
         $factoryInvoiceNo = $invoice ? ($invoice->invoiceNumber ?: ($invoice->code ?: '-')) : '-';

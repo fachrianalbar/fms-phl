@@ -6,9 +6,11 @@ use App\Http\Controllers\Report\FactoryTaxController;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\VendorPayment;
 use App\Models\Inventory\Supplier;
+use App\Models\Master\Customer;
 use App\Models\Master\Employee;
 use App\Models\Master\Fleet;
 use App\Models\Master\FleetCompany;
+use App\Models\Operational\Order;
 use App\Models\User;
 use App\Services\Report\OverallReportService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -270,6 +272,48 @@ class CompleteReportsTest extends TestCase
     {
         $this->assertSame(-100000.0, OverallReportService::calculateProfit(7840000, 100000, 7840000));
         $this->assertSame(880000.0, OverallReportService::calculateProfit(7840000, 100000, 6860000));
+    }
+
+    public function test_overall_report_derives_factory_pph_from_customer_master_when_uninvoiced_and_no_order_payment(): void
+    {
+        $service = app(OverallReportService::class);
+
+        $makeOrder = function (?float $customerPph, float $routeAmount): Order {
+            $order = new Order([
+                'orderDate' => '2026-12-10',
+                'qty' => 1,
+                'price' => $routeAmount,
+                'routeAmount' => $routeAmount,
+            ]);
+            $customer = new Customer([
+                'name' => 'PT. LOGISLY',
+                'pph' => $customerPph,
+            ]);
+            $order->setRelation('customer', $customer);
+            $order->setRelation('orderMaterial', collect());
+            $order->setRelation('material', null);
+            $order->setRelation('route', null);
+            $order->setRelation('fleet', null);
+            $order->setRelation('invoiceDetail', null);
+            $order->setRelation('orderPayment', null);
+            $order->setRelation('vendorPayments', collect());
+            $order->setRelation('cost', collect());
+            $order->setRelation('orderCommissions', collect());
+
+            return $order;
+        };
+
+        $rowWithPph = $service->buildRow($makeOrder(2.0, 12000000));
+        $this->assertSame(240000.0, $rowWithPph['factory_tax']);
+        $this->assertSame(11760000.0, $rowWithPph['factory_total']);
+
+        $rowZeroPph = $service->buildRow($makeOrder(0.0, 12000000));
+        $this->assertSame(0.0, $rowZeroPph['factory_tax']);
+        $this->assertSame(12000000.0, $rowZeroPph['factory_total']);
+
+        $rowNullPph = $service->buildRow($makeOrder(null, 12000000));
+        $this->assertSame(0.0, $rowNullPph['factory_tax']);
+        $this->assertSame(12000000.0, $rowNullPph['factory_total']);
     }
 
     public function test_all_eight_excel_and_pdf_exports_succeed(): void
