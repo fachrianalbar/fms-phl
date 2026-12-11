@@ -45,31 +45,81 @@ class CompleteReportsTest extends TestCase
 
     public function test_report_menus_and_role_permissions_are_registered(): void
     {
-        $expectedCodes = [
+        $expectedReportCodes = [
             'OVERALL_REPORT',
             'FREIGHT_RATE_REPORT',
             'ITEM_PRICE_REPORT',
-            'FACTORY_TAX_REPORT',
-            'VENDOR_TAX_REPORT',
             'DRIVER_LIST_REPORT',
             'MAINTENANCE_SUPPLIER',
             'MAINTENANCE_FLEET',
         ];
 
-        $registered = DB::table('menu')
+        $expectedTaxCodes = [
+            'TAX_DEDUCTION',
+            'VENDOR_TAX_DEDUCTION',
+            'FACTORY_TAX_REPORT',
+            'VENDOR_TAX_REPORT',
+        ];
+
+        $registeredReports = DB::table('menu')
             ->where('parentCode', 'REPORT')
-            ->whereIn('code', $expectedCodes)
+            ->whereIn('code', $expectedReportCodes)
             ->pluck('code')
             ->all();
 
-        $this->assertEqualsCanonicalizing($expectedCodes, $registered);
+        $this->assertEqualsCanonicalizing($expectedReportCodes, $registeredReports);
+
+        $taxParent = DB::table('menu')
+            ->where('code', 'TAX')
+            ->where('parentCode', '0')
+            ->whereNull('deleted_at')
+            ->first();
+
+        $this->assertNotNull($taxParent);
+        $this->assertSame('Pajak', $taxParent->nama);
+        $this->assertSame('Tax', $taxParent->name);
+
+        $registeredTaxes = DB::table('menu')
+            ->where('parentCode', 'TAX')
+            ->whereNull('deleted_at')
+            ->pluck('code')
+            ->all();
+
+        $this->assertEqualsCanonicalizing($expectedTaxCodes, $registeredTaxes);
+
+        $taxStillUnderReport = DB::table('menu')
+            ->where('parentCode', 'REPORT')
+            ->whereIn('code', $expectedTaxCodes)
+            ->count();
+
+        $this->assertSame(0, $taxStillUnderReport);
+
+        $allExpectedAdminCodes = array_merge(['TAX'], $expectedReportCodes, $expectedTaxCodes);
 
         $adminMenuCount = DB::table('role_menu')
             ->where('roleCode', 'SPRADMIN')
-            ->whereIn('menuCode', $expectedCodes)
+            ->whereIn('menuCode', $allExpectedAdminCodes)
             ->count();
 
-        $this->assertSame(count($expectedCodes), $adminMenuCount);
+        $this->assertSame(count($allExpectedAdminCodes), $adminMenuCount);
+
+        $rolesWithTaxChildren = DB::table('role_menu')
+            ->whereIn('menuCode', $expectedTaxCodes)
+            ->whereNull('deleted_at')
+            ->pluck('roleCode')
+            ->unique()
+            ->values()
+            ->all();
+
+        foreach ($rolesWithTaxChildren as $roleCode) {
+            $hasParentAccess = DB::table('role_menu')
+                ->where('roleCode', $roleCode)
+                ->where('menuCode', 'TAX')
+                ->whereNull('deleted_at')
+                ->exists();
+
+            $this->assertTrue($hasParentAccess, "Role {$roleCode} harus punya akses parent menu TAX.");
+        }
     }
 
     public function test_all_eight_report_index_and_detail_pages_return_200(): void
@@ -80,6 +130,8 @@ class CompleteReportsTest extends TestCase
             route('report.item-prices.index'),
             route('report.factory-tax.index'),
             route('report.vendor-tax.index'),
+            route('report.tax-deduction.index'),
+            route('report.vendor-tax-deduction.index'),
             route('report.drivers.index'),
             route('report.maintenance-fleet.index'),
             route('report.maintenance-supplier.index'),
@@ -88,6 +140,12 @@ class CompleteReportsTest extends TestCase
         foreach ($pages as $url) {
             $this->actingAs($this->admin)->get($url)->assertOk();
         }
+
+        $this->actingAs($this->admin)
+            ->get(route('report.tax-deduction.index'))
+            ->assertOk()
+            ->assertSee('id="menu-TAX"', false)
+            ->assertSee('Pajak');
 
         $fleet = Fleet::query()->whereNull('deleted_at')->first();
         if ($fleet) {
