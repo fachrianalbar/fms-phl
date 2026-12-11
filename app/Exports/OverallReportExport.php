@@ -40,12 +40,15 @@ class OverallReportExport implements FromView, ShouldAutoSize, WithColumnFormatt
     /**
      * @param  array{startDate: ?string, endDate: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}  $filters
      */
-    public function __construct(protected array $filters) {}
+    public function __construct(protected array $filters, protected string $search = '') {}
 
     public function view(): View
     {
         $service = app(OverallReportService::class);
-        $rows = $service->filteredQuery($this->filters)
+        $query = $service->filteredQuery($this->filters);
+        $service->applySearch($query, $this->search);
+
+        $rows = $query
             ->orderByDesc('order.orderDate')
             ->orderByDesc('order.created_at')
             ->get()
@@ -64,6 +67,10 @@ class OverallReportExport implements FromView, ShouldAutoSize, WithColumnFormatt
             ->with('customerName', $customerName)
             ->with('fleetCompanyName', $fleetCompanyName)
             ->with('startDate', $this->filters['startDate'])
-            ->with('endDate', $this->filters['endDate']);
+            ->with('endDate', $this->filters['endDate'])
+            ->with('factoryStatus', $this->filters['factoryStatus'])
+            ->with('vendorStatus', $this->filters['vendorStatus'])
+            ->with('search', $this->search)
+            ->with('totalRows', $rows->count());
     }
 }

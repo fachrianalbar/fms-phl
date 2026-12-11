@@ -10,6 +10,15 @@
     @php
         $startLabel = $startDate ? \Carbon\Carbon::parse($startDate)->format('d-m-Y') : '-';
         $endLabel = $endDate ? \Carbon\Carbon::parse($endDate)->format('d-m-Y') : '-';
+        $statusLabel = fn (?string $status): string => match ($status) {
+            'paid' => 'Lunas',
+            'unpaid' => 'Belum Lunas',
+            default => 'Semua',
+        };
+        $factoryStatusLabel = $statusLabel($factoryStatus ?? null);
+        $vendorStatusLabel = $statusLabel($vendorStatus ?? null);
+        $searchText = trim((string) ($search ?? ''));
+        $totalRows = $totalRows ?? $rows->count();
         $th = 'font-weight: bold; text-align: center; border: 1px solid #000;';
         $totals = $totals ?? app(\App\Services\Report\OverallReportService::class)->sumRows($rows);
     @endphp
@@ -23,15 +32,15 @@
             </tr>
             <tr>
                 <th colspan="35" style="text-align: left; font-size: 11px; padding: 4px;">
-                    Periode Muat: {{ $startLabel }} s/d {{ $endLabel }} | Pabrik: {{ $customerName ?? 'Semua' }} | Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }}
+                    Periode Muat: {{ $startLabel }} s/d {{ $endLabel }} | Pabrik: {{ $customerName ?? 'Semua' }} | Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }} | Status Pabrik: {{ $factoryStatusLabel }} | Status Vendor: {{ $vendorStatusLabel }}@if ($searchText !== '') | Pencarian: {{ $searchText }}@endif | Total Order: {{ number_format($totalRows, 0, ',', '.') }}
                 </th>
             </tr>
             <tr>
                 <th rowspan="2" style="{{ $th }} background-color: #e2e8f0;">No</th>
                 <th colspan="8" style="{{ $th }} background-color: #e0e7ff;">Info Order</th>
-                <th colspan="10" style="{{ $th }} background-color: #d1fae5;">Pabrik</th>
+                <th colspan="10" style="{{ $th }} background-color: #d1fae5;">Pabrik (Piutang)</th>
                 <th colspan="4" style="{{ $th }} background-color: #fef3c7;">Komisi</th>
-                <th colspan="10" style="{{ $th }} background-color: #ffedd5;">Customer (Nota Pembayaran Vendor)</th>
+                <th colspan="10" style="{{ $th }} background-color: #ffedd5;">Customer / Nota Pembayaran Vendor</th>
                 <th colspan="2" style="{{ $th }} background-color: #f1f5f9;">Ringkasan</th>
             </tr>
             <tr>

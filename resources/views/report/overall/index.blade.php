@@ -328,12 +328,6 @@
                 'vendorStatus'
             ]);
 
-            function syncExportUrls() {
-                const qs = buildMaintenanceReportQuery(filter.getFilters());
-                $('#export-excel').attr('href', "{{ route('report.overall.excel') }}" + qs);
-                $('#export-pdf').attr('href', "{{ route('report.overall.pdf') }}" + qs);
-            }
-
             const table = $('#dt-overall').DataTable({
                 processing: true,
                 serverSide: true,
@@ -394,6 +388,13 @@
                 language: maintenanceReportLanguage('order')
             });
 
+            function syncExportUrls() {
+                const params = Object.assign({}, filter.getFilters(), { search: table.search() });
+                const qs = buildMaintenanceReportQuery(params);
+                $('#export-excel').attr('href', "{{ route('report.overall.excel') }}" + qs);
+                $('#export-pdf').attr('href', "{{ route('report.overall.pdf') }}" + qs);
+            }
+
             const fmtRupiah = (v) => 'Rp ' + Math.round(Number(v) || 0).toLocaleString('id-ID');
             const fmtTonase = (v) => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -428,7 +429,10 @@
                 filter.reset();
                 reloadWithFilters();
             });
-            table.on('search.dt', loadTotalsDebounced);
+            table.on('search.dt', function() {
+                syncExportUrls();
+                loadTotalsDebounced();
+            });
 
             syncExportUrls();
             loadTotals();
@@ -528,10 +532,12 @@
             });
             $('#export-excel').on('click', function(e) {
                 e.preventDefault();
+                syncExportUrls();
                 downloadWithProgress($(this).attr('href'), 'Laporan-Keseluruhan.xlsx');
             });
             $('#export-pdf').on('click', function(e) {
                 e.preventDefault();
+                syncExportUrls();
                 downloadWithProgress($(this).attr('href'), 'Laporan-Keseluruhan.pdf');
             });
         });

@@ -83,6 +83,43 @@ class OverallReportService
     }
 
     /**
+     * Pencarian global yang dipakai seragam oleh DataTable, Totals, Excel, dan PDF.
+     */
+    public function applySearch(Builder $query, string $search): Builder
+    {
+        $search = trim($search);
+        if ($search === '') {
+            return $query;
+        }
+
+        $query->where(function (Builder $q) use ($search) {
+            $q->where('order.code', 'like', "%{$search}%")
+                ->orWhere('order.plateNumber', 'like', "%{$search}%")
+                ->orWhere('order.notes', 'like', "%{$search}%")
+                ->orWhere('order.returnDescription', 'like', "%{$search}%")
+                ->orWhereRaw("DATE_FORMAT(order.orderDate, '%d-%m-%Y') LIKE ?", ["%{$search}%"])
+                ->orWhereHas('customer', fn (Builder $c) => $c->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('orderMaterial.material', fn (Builder $m) => $m->withTrashed()->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('material', fn (Builder $m) => $m->where('name', 'like', "%{$search}%"))
+                ->orWhere(function (Builder $fallback) use ($search) {
+                    $fallback->whereDoesntHave('orderMaterial')
+                        ->whereNull('order.materialCode')
+                        ->whereHas('route', fn (Builder $r) => $r->where('description', 'like', "%{$search}%")
+                            ->orWhereHas('material', fn (Builder $m) => $m->where('name', 'like', "%{$search}%")));
+                })
+                ->orWhereHas('fleet', fn (Builder $f) => $f->where('plateNumber', 'like', "%{$search}%")
+                    ->orWhereHas('company', fn (Builder $fc) => $fc->where('name', 'like', "%{$search}%")))
+                ->orWhereHas('route.originLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('route.destinationLocation', fn (Builder $l) => $l->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('invoiceDetail.invoice', fn (Builder $inv) => $inv->where('invoiceNumber', 'like', "%{$search}%"))
+                ->orWhereHas('vendorPayments', fn (Builder $vp) => $vp->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))
+                ->orWhereHas('orderPayment', fn (Builder $op) => $op->where('nota_number', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
+        });
+
+        return $query;
+    }
+
+    /**
      * Hitung 34 kolom laporan keseluruhan untuk 1 order secara konsisten (DataTable, Excel, PDF).
      *
      * @return array<string, mixed>
@@ -111,11 +148,15 @@ class OverallReportService
         // 2. Blok Pabrik / Piutang (10 kolom)
         $factoryTonase = (float) ($order->qty ?? 0);
         $factoryOa = (float) ($order->price ?? 0);
-        $factoryAmount = (float) ($order->routeAmount ?: ($factoryTonase * $factoryOa));
+        $routeAmount = (float) ($order->routeAmount ?? 0);
+        $factoryAmount = $routeAmount > 0 ? $routeAmount : ($factoryTonase * $factoryOa);
 
         $invoice = $order->invoiceDetail?->invoice;
         $invoiceOrderCount = $invoice ? max($invoice->details->count(), 1) : 1;
-        $invoiceBase = $invoice ? (float) ($invoice->routeAmount ?: $invoice->invoiceAmount) : 0.0;
+        $invoiceRouteAmount = $invoice ? (float) ($invoice->routeAmount ?? 0) : 0.0;
+        $invoiceBase = $invoice
+            ? ($invoiceRouteAmount > 0 ? $invoiceRouteAmount : (float) ($invoice->invoiceAmount ?? 0))
+            : 0.0;
         $shareRatio = ($invoice && $invoiceBase > 0 && $invoiceOrderCount > 1)
             ? min(1.0, $factoryAmount / $invoiceBase)
             : ($invoiceOrderCount > 1 ? 1 / $invoiceOrderCount : 1.0);
@@ -236,16 +277,65 @@ class OverallReportService
 
         // 4. Blok Customer / Nota Pembayaran Vendor (10 kolom)
         $vendorTonase = (float) ($order->qty ?? 0);
-        $vendorOa = (float) ($order->vendorPriceSingle ?: ($order->personalVendorPriceSingle ?: 0));
+        // Cast decimal:2 di model Order mengembalikan string "0.00" (truthy di PHP),
+        // sehingga harus dibanding > 0 secara numerik agar fallback ke personalVendorPrice* berjalan.
+        $vendorPriceSingle = (float) ($order->vendorPriceSingle ?? 0);
+        $personalVendorPriceSingle = (float) ($order->personalVendorPriceSingle ?? 0);
+        $vendorOa = $vendorPriceSingle > 0 ? $vendorPriceSingle : $personalVendorPriceSingle;
         $vendorReturnDate = $order->returnDate ? Carbon::parse($order->returnDate)->format('d-m-Y') : '-';
+
+        $orderVendorPrice = (float) ($order->vendorPrice ?? 0);
+        $orderPersonalVendorPrice = (float) ($order->personalVendorPrice ?? 0);
+        $baseVendorAmount = $orderVendorPrice > 0
+            ? $orderVendorPrice
+            : ($orderPersonalVendorPrice > 0 ? $orderPersonalVendorPrice : ($vendorTonase * $vendorOa));
+
+        if ($vendorOa <= 0 && $baseVendorAmount > 0 && $vendorTonase > 0) {
+            $vendorOa = round($baseVendorAmount / $vendorTonase, 2);
+        }
+
+        $vendorOnCharge = (float) $order->cost
+            ->filter(fn ($cost) => strtolower(trim((string) ($cost->type ?? ''))) === 'on charge')
+            ->sum('nominal');
+        $grossVendorAmount = $baseVendorAmount + $vendorOnCharge;
+
+        // Aturan PPh vendor mengikuti VendorPaymentService::generateNota():
+        // perusahaan customer PRIBADI bebas PPh; selain itu pakai tarif fleet_company.pph.
+        $customerCompanyName = strtoupper(trim((string) ($order->customer?->company?->name ?? '')));
+        $defaultVendorPphRate = $customerCompanyName === 'PRIBADI'
+            ? 0.0
+            : max(0.0, min(100.0, (float) ($order->fleet?->company?->pph ?? 0)));
 
         $vendorPayment = $order->vendorPayments->first();
 
         if ($vendorPayment) {
-            $vendorAmount = (float) ($vendorPayment->amount ?? 0);
-            $vendorTax = (float) ($vendorPayment->pph_amount ?? 0);
-            $vendorClaim = (float) ($vendorPayment->claim_amount ?? 0);
-            $vendorTotal = $vendorAmount - $vendorTax - $vendorClaim;
+            $vpAmount = (float) ($vendorPayment->amount ?? 0);
+            $vpPphRate = (float) ($vendorPayment->pph_rate ?? 0);
+            $vpPphAmount = (float) ($vendorPayment->pph_amount ?? 0);
+            $vpClaimAmount = (float) ($vendorPayment->claim_amount ?? 0);
+            $hasFinalNota = filled($vendorPayment->nota_number);
+
+            // Jumlah Harga = DPP bruto order (harga dasar vendor + On Charge).
+            // Di vendor_payment, kolom amount sudah net (DPP + PPN - PPh - Claim)
+            // dan pph_amount adalah total PPh 1 nota (bisa multi-order).
+            $vendorAmount = $grossVendorAmount > 0 ? $grossVendorAmount : $vpAmount;
+
+            if ($vpPphRate > 0) {
+                $vendorTax = round($vendorAmount * ($vpPphRate / 100), 2);
+                $vendorTotal = $vpAmount;
+            } elseif ($vpPphAmount > 0) {
+                $vendorTax = $vpPphAmount;
+                $vendorTotal = ($grossVendorAmount > 0 && abs($grossVendorAmount - $vpAmount) >= 1)
+                    ? $vpAmount
+                    : max(0.0, round($vendorAmount - $vendorTax - $vpClaimAmount, 2));
+            } elseif (! $hasFinalNota && $defaultVendorPphRate > 0) {
+                $vendorTax = round($vendorAmount * ($defaultVendorPphRate / 100), 2);
+                $vendorTotal = round($vendorAmount - $vendorTax - $vpClaimAmount, 2);
+            } else {
+                $vendorTax = 0.0;
+                $vendorTotal = $vpAmount;
+            }
+
             $vendorNotaNo = $vendorPayment->nota_number ?: ($vendorPayment->code ?: '-');
             $vendorPaid = strtolower((string) $vendorPayment->payment_status) === 'paid';
 
@@ -263,9 +353,11 @@ class OverallReportService
 
             $vendorStatus = $vendorPaid ? 'Lunas' : 'Belum Lunas';
         } else {
-            $vendorAmount = (float) ($order->vendorPrice ?: ($order->personalVendorPrice ?: ($vendorTonase * $vendorOa)));
-            $vendorTax = 0.0;
-            $vendorTotal = $vendorAmount;
+            $vendorAmount = $baseVendorAmount;
+            $vendorTax = $defaultVendorPphRate > 0
+                ? round($vendorAmount * ($defaultVendorPphRate / 100), 2)
+                : 0.0;
+            $vendorTotal = round($vendorAmount - $vendorTax, 2);
             $vendorNotaNo = '-';
             $vendorDp = 0.0;
             $vendorPaymentDate = '-';
