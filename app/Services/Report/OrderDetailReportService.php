@@ -33,7 +33,7 @@ class OrderDetailReportService
             'cost.costComponent',
             'invoiceDetail.invoice.details.order.cost',
             'orderPayment',
-        ])->orderBy('orderDate', 'desc');
+        ])->orderBy('orderDate', 'asc')->orderBy('created_at', 'asc');
 
         if ($request->filled('plateNumber')) {
             $query->wherePlateNumberLike($request->plateNumber);
@@ -212,7 +212,7 @@ class OrderDetailReportService
         $costs = $this->classifyOrderCosts($order);
 
         $grossProfit = $omset['omset'] + $costs['income_total'] - $costs['total_cost'];
-        $tax = $this->profitLossService->resolveOrderTax($order, $invoiceWeightCache);
+        $tax = $this->resolveDisplayedOmsetTax($order, (float) $omset['omset']);
         $netProfit = $grossProfit - $tax;
 
         return array_merge($omset, $costs, [
@@ -220,6 +220,31 @@ class OrderDetailReportService
             'tax' => $tax,
             'net_profit' => $netProfit,
         ]);
+    }
+
+    /**
+     * PPh for this report follows the displayed omset (vendor/internal price on
+     * cross-company orders), not the customer invoice base. Rate comes from the
+     * invoice when invoiced, else the direct-payment snapshot, else customer master.
+     */
+    public function resolveDisplayedOmsetTax(Order $order, float $omset): float
+    {
+        $invoice = $order->invoiceDetail?->invoice;
+        if ($invoice) {
+            $rate = (float) ($invoice->pphAmount ?? 0) > 0 ? (float) ($invoice->pphRate ?? 0) : 0.0;
+            if ($rate <= 0 && (float) ($invoice->pphAmount ?? 0) > 0 && (float) ($invoice->pphBaseAmount ?? 0) > 0) {
+                $rate = (float) $invoice->pphAmount / (float) $invoice->pphBaseAmount * 100;
+            }
+        } elseif ($order->orderPayment) {
+            $rate = (float) ($order->orderPayment->pph_percent ?? 0);
+            if ($rate <= 0 && (float) ($order->orderPayment->pph ?? 0) > 0) {
+                $rate = (float) ($order->customer?->pph ?? 0);
+            }
+        } else {
+            $rate = (float) ($order->customer?->pph ?? 0);
+        }
+
+        return $rate > 0 ? round($omset * $rate / 100, 2) : 0.0;
     }
 
     /**
