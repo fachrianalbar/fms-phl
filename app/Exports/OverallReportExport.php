@@ -95,8 +95,8 @@ class OverallReportExport implements FromView, WithColumnWidths, WithEvents, Wit
         $service->applySearch($query, $this->search);
 
         $this->rows = $query
-            ->orderByDesc('order.orderDate')
-            ->orderByDesc('order.created_at')
+            ->orderBy('order.orderDate')
+            ->orderBy('order.created_at')
             ->get()
             ->map(fn (Order $o) => $service->buildRow($o))
             ->values();

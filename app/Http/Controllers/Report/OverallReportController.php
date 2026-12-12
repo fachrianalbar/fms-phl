@@ -41,8 +41,8 @@ class OverallReportController extends Controller
         }
 
         $query = $this->service->filteredQuery($this->extractFilters($request))
-            ->orderByDesc('order.orderDate')
-            ->orderByDesc('order.created_at');
+            ->orderBy('order.orderDate')
+            ->orderBy('order.created_at');
 
         $search = trim((string) $request->input('search.value', ''));
         $this->service->applySearch($query, $search);
@@ -143,8 +143,8 @@ class OverallReportController extends Controller
         $this->service->applySearch($query, $search);
 
         $rows = $query
-            ->orderByDesc('order.orderDate')
-            ->orderByDesc('order.created_at')
+            ->orderBy('order.orderDate')
+            ->orderBy('order.created_at')
             ->get()
             ->map(fn (Order $o) => $this->service->buildRow($o));
 
