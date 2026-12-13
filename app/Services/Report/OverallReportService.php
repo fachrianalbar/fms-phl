@@ -9,10 +9,12 @@ use Illuminate\Database\Eloquent\Builder;
 
 class OverallReportService
 {
+    public function __construct(private readonly ?ProfitLossService $profitLossService = null) {}
+
     /**
      * Query dasar Order dengan eager-load lengkap untuk Laporan Keseluruhan.
      *
-     * @param  array{startDate: ?string, endDate: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}  $filters
+     * @param  array{startDate: ?string, endDate: ?string, plateNumber?: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}  $filters
      */
     public function filteredQuery(array $filters): Builder
     {
@@ -27,7 +29,7 @@ class OverallReportService
                 'route.originLocation',
                 'route.destinationLocation',
                 'fleet.company',
-                'invoiceDetail.invoice.details',
+                'invoiceDetail.invoice.details.order.cost',
                 'invoiceDetail.invoice.payments',
                 'invoiceDetail.invoice.claims',
                 'vendorPayments.paymentHistory',
@@ -44,6 +46,10 @@ class OverallReportService
 
         if ($filters['endDate']) {
             $query->whereDate('order.orderDate', '<=', $filters['endDate']);
+        }
+
+        if (! empty($filters['plateNumber'])) {
+            $query->wherePlateNumberLike(trim((string) $filters['plateNumber']));
         }
 
         if ($filters['customerCode']) {
@@ -124,7 +130,7 @@ class OverallReportService
      *
      * @return array<string, mixed>
      */
-    public function buildRow(Order $order): array
+    public function buildRow(Order $order, array &$invoiceWeightCache = []): array
     {
         // 1. Info Order (8 kolom)
         $orderDate = $order->orderDate ? Carbon::parse($order->orderDate)->format('d-m-Y') : '-';
@@ -161,14 +167,26 @@ class OverallReportService
             ? min(1.0, $factoryAmount / $invoiceBase)
             : ($invoiceOrderCount > 1 ? 1 / $invoiceOrderCount : 1.0);
 
+        $profitLoss = $this->profitLossService ?? app(ProfitLossService::class);
+
         if ($invoice) {
-            $factoryTax = round((float) ($invoice->pphAmount ?? 0) * $shareRatio, 2);
-        } elseif (isset($order->customer->pph) && (float) $order->customer->pph > 0) {
-            // Order belum punya invoice maupun nota pembayaran langsung:
-            // hitung estimasi PPh dari setting PPh master customer (selaras DirectPaymentService).
-            $factoryTax = round($factoryAmount * ((float) $order->customer->pph / 100), 2);
+            // Prorata PPh mengikuti basis invoice (pphBaseType: 'route' vs 'subtotal')
+            // dengan bobot aktual per order di invoice.details agar On Charge order lain tidak bocor.
+            $invoicePph = (float) ($invoice->pphAmount ?? 0);
+            $hasLoadedDetailOrders = ($invoice->details ?? collect())
+                ->contains(fn ($detail) => $detail->order !== null);
+
+            if ($invoicePph <= 0) {
+                $factoryTax = 0.0;
+            } elseif ($invoiceOrderCount <= 1 || $hasLoadedDetailOrders) {
+                $factoryTax = $profitLoss->resolveOrderTax($order, $invoiceWeightCache);
+            } else {
+                $factoryTax = round($invoicePph * $shareRatio, 2);
+            }
         } else {
-            $factoryTax = 0.0;
+            // Order belum punya invoice: hitung estimasi PPh dari setting master customer
+            // (menghormati customer.pph dan customer.pphBaseType, selaras ProfitLossService).
+            $factoryTax = $profitLoss->resolveEstimatedCustomerTax($order);
         }
         $factoryClaim = $invoice ? round((float) $invoice->claims->sum('amount') * $shareRatio, 2) : 0.0;
         $factoryTotal = $factoryAmount - $factoryTax - $factoryClaim;
@@ -187,8 +205,11 @@ class OverallReportService
             // DirectPaymentService::orderFinancials(). Customer tanpa setting PPh = tidak dipotong.
             if (isset($direct->pph)) {
                 $factoryTax = (float) $direct->pph;
-            } elseif (isset($order->customer->pph)) {
-                $factoryTax = round($factoryAmount * ((float) $order->customer->pph / 100), 2);
+            } elseif (isset($order->customer->pph) && (float) $order->customer->pph > 0) {
+                $directPphBase = $order->customer->pphBaseType === 'route'
+                    ? (float) ($direct->cost ?? 0)
+                    : $factoryAmount;
+                $factoryTax = round($directPphBase * ((float) $order->customer->pph / 100), 2);
             } else {
                 $factoryTax = 0.0;
             }

@@ -28,6 +28,7 @@
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Qty</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Harga Satuan</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Total Omset</th>
+                <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Potongan Pajak (PPh)</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Nama Komponen (Biaya Ditagihkan)</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Nominal Biaya Ditagihkan</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Total Biaya Ditagihkan</th>
@@ -41,7 +42,6 @@
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Nominal Biaya Lainnya</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Total Biaya Tidak Ditagihkan</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Laba Kotor</th>
-                <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Potongan Pajak (PPh)</th>
                 <th style="font-size: 13px; font-weight: bold; text-align: center; border: 1px solid black; background-color: #f2f2f2;">Laba Bersih</th>
             </tr>
         </thead>
@@ -77,9 +77,10 @@
                             <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['qty'] ?? 0) }}</td>
                             <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['unit_price'] ?? 0) }}</td>
                             <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['omset'] ?? 0) }}</td>
+                            <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['tax'] ?? 0) }}</td>
                         @endif
 
-                        {{-- L & M: Biaya Ditagihkan --}}
+                        {{-- M & N: Biaya Ditagihkan --}}
                         @if ($rowIdx < $incomeCount)
                             <td style="text-align: left; border: 1px solid black; vertical-align: middle;">{{ $incomeDetails[$rowIdx]['name'] }}</td>
                             <td style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) $incomeDetails[$rowIdx]['nominal'] }}</td>
@@ -130,7 +131,6 @@
                         @if ($rowIdx === 0)
                             <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['total_cost'] ?? 0) }}</td>
                             <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['gross_profit'] ?? 0) }}</td>
-                            <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['tax'] ?? 0) }}</td>
                             <td rowspan="{{ $maxRows }}" style="text-align: right; border: 1px solid black; vertical-align: middle;">{{ (float) ($row['net_profit'] ?? 0) }}</td>
                         @endif
                     </tr>
@@ -140,6 +140,7 @@
             <tr>
                 <th colspan="10" style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">TOTAL</th>
                 <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['omset'] ?? 0) }}</th>
+                <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['tax'] ?? 0) }}</th>
                 <th style="border: 1px solid black; background-color: #f2f2f2;"></th>
                 <th style="border: 1px solid black; background-color: #f2f2f2;"></th>
                 <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['income_total'] ?? 0) }}</th>
@@ -153,7 +154,6 @@
                 <th style="border: 1px solid black; background-color: #f2f2f2;"></th>
                 <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['total_cost'] ?? 0) }}</th>
                 <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['gross_profit'] ?? 0) }}</th>
-                <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['tax'] ?? 0) }}</th>
                 <th style="font-weight: bold; text-align: right; border: 1px solid black; background-color: #f2f2f2;">{{ (float) ($totals['net_profit'] ?? 0) }}</th>
             </tr>
         </tbody>

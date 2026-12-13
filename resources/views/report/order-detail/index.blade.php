@@ -434,13 +434,13 @@
                             <th class="text-center">{{ __('menu_order_detail.qty') }}</th>
                             <th class="text-end col-money">{{ __('menu_order_detail.unit_price') }}</th>
                             <th class="text-end col-money">{{ __('menu_order_detail.total_omset') }}</th>
+                            <th class="text-end col-money">{{ __('menu_order_detail.tax') }}</th>
                             <th>{{ __('menu_order_detail.income') }}</th>
                             <th>{{ __('menu_order_detail.commission') }}</th>
                             <th>{{ __('menu_order_detail.salary') }}</th>
                             <th>{{ __('menu_order_detail.cost_detail') }}</th>
                             <th class="text-end col-money">{{ __('menu_order_detail.total_cost') }}</th>
                             <th class="text-end col-money">{{ __('menu_order_detail.gross_profit') }}</th>
-                            <th class="text-end col-money">{{ __('menu_order_detail.tax') }}</th>
                             <th class="text-end col-money">{{ __('menu_order_detail.net_profit') }}</th>
                         </tr>
                     </thead>
@@ -547,6 +547,10 @@
                     "className": 'text-end text-nowrap col-money'
                 },
                 {
+                    "data": 'tax',
+                    "className": 'text-end text-nowrap col-money'
+                },
+                {
                     "data": 'income'
                 },
                 {
@@ -564,10 +568,6 @@
                 },
                 {
                     "data": 'gross_profit',
-                    "className": 'text-end text-nowrap col-money'
-                },
-                {
-                    "data": 'tax',
                     "className": 'text-end text-nowrap col-money'
                 },
                 {

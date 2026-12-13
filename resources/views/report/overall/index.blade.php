@@ -126,7 +126,7 @@
                         <span class="filter-card-heading">
                             <i class="mdi mdi-filter-variant"></i>
                             <strong>Filter Data</strong>
-                            <small>Periode muat, pabrik, pemilik kendaraan, dan status pelunasan</small>
+                            <small>Periode muat, no. kendaraan, pabrik, pemilik kendaraan, dan status pelunasan</small>
                         </span>
                         <i class="mdi mdi-chevron-down filter-card-chevron"></i>
                     </button>
@@ -145,6 +145,16 @@
                                         <label class="filter-label" for="endDate">Tanggal Muat Sampai</label>
                                         <input class="form-control filter-control" id="endDate" type="text"
                                             placeholder="Pilih tanggal akhir">
+                                    </div>
+
+                                    <div class="col-xl-3 col-md-6">
+                                        <label class="filter-label" for="plateNumber">No. Kendaraan</label>
+                                        <select class="form-select select2-filter" id="plateNumber" data-placeholder="Semua No. Kendaraan">
+                                            <option value="">Semua No. Kendaraan</option>
+                                            @foreach ($plateNumbers as $plate)
+                                                <option value="{{ $plate }}">{{ $plate }}</option>
+                                            @endforeach
+                                        </select>
                                     </div>
 
                                     <div class="col-xl-3 col-md-6">
@@ -187,7 +197,7 @@
                                         </select>
                                     </div>
 
-                                    <div class="col-xl-6 col-md-12 d-flex align-items-end justify-content-md-end gap-2">
+                                    <div class="col-xl-3 col-md-6 d-flex align-items-end justify-content-md-end gap-2">
                                         <button class="btn btn-filter-primary flex-grow-1 flex-md-grow-0" type="button" id="btnFilter">
                                             <i class="mdi mdi-filter-outline"></i> Terapkan Filter
                                         </button>
@@ -322,6 +332,7 @@
             const filter = initMaintenanceReportFilter([
                 'startDate',
                 'endDate',
+                'plateNumber',
                 'customerCode',
                 'fleetCompanyCode',
                 'factoryStatus',

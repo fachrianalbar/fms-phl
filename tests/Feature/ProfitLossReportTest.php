@@ -10,6 +10,7 @@ use App\Models\Finance\InvoiceDetail;
 use App\Models\Finance\OrderPayment;
 use App\Models\Inventory\Item;
 use App\Models\Master\CostComponent;
+use App\Models\Master\Customer;
 use App\Models\Master\Fleet;
 use App\Models\Master\FleetCompany;
 use App\Models\Operational\Order;
@@ -18,6 +19,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Warehouse\Maintenance;
 use App\Models\Warehouse\MaintenanceDetail;
+use App\Services\Report\ProfitLossService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -150,17 +152,17 @@ class ProfitLossReportTest extends TestCase
         $this->assertCount(1, $payload['data']);
         $this->assertSame('B 1111 AAA', $payload['data'][0]['plateNumber']);
         $this->assertSame('PT Armada Satu', $payload['data'][0]['company_name']);
-        $this->assertSame('4.000.000', $payload['data'][0]['basic_sales']);
-        $this->assertSame('450.000', $payload['data'][0]['order_cost']);
+        $this->assertSame('4.150.000', $payload['data'][0]['basic_sales']);
+        $this->assertSame('420.000', $payload['data'][0]['order_cost']);
         $this->assertSame('300.000', $payload['data'][0]['maintenance']);
         $this->assertSame('80.000', $payload['data'][0]['tax']);
-        $this->assertSame('3.170.000', $payload['data'][0]['net_profit']);
+        $this->assertSame('3.350.000', $payload['data'][0]['net_profit']);
 
-        $this->assertEquals(4_000_000, $payload['summary']['basicSales']);
-        $this->assertEquals(450_000, $payload['summary']['orderCost']);
+        $this->assertEquals(4_150_000, $payload['summary']['basicSales']);
+        $this->assertEquals(420_000, $payload['summary']['orderCost']);
         $this->assertEquals(300_000, $payload['summary']['maintenance']);
         $this->assertEquals(80_000, $payload['summary']['tax']);
-        $this->assertEquals(3_170_000, $payload['summary']['netProfit']);
+        $this->assertEquals(3_350_000, $payload['summary']['netProfit']);
 
         // Filter by plateNumber (Fleet B)
         $plateResponse = $this->getJson(route('dt.profit-loss', [
@@ -181,6 +183,9 @@ class ProfitLossReportTest extends TestCase
         ]), ['X-Requested-With' => 'XMLHttpRequest']);
         $orderDt->assertOk();
         $this->assertCount(2, $orderDt->json('data'));
+        $orderRowsByShipment = collect($orderDt->json('data'))->keyBy('shipmentNumber');
+        $this->assertSame('120.000', $orderRowsByShipment->get('SHP-001')['addCost']);
+        $this->assertSame('420.000', $orderRowsByShipment->get('SHP-001')['totalPrice']);
 
         $maintDt = $this->getJson(route('dt.profit-loss-maintenance', [
             'fleetCode' => $this->fleetA->code,
@@ -201,13 +206,69 @@ class ProfitLossReportTest extends TestCase
 
         $summaryResponse->assertOk()
             ->assertJson([
-                'basicSales' => 4_000_000,
-                'orderCost' => 450_000,
+                'basicSales' => 4_150_000,
+                'orderCost' => 420_000,
                 'maintenance' => 300_000,
                 'tax' => 80_000,
-                'netProfit' => 3_170_000,
-                'totalMargin' => 3_170_000,
+                'netProfit' => 3_350_000,
+                'totalMargin' => 3_350_000,
             ]);
+    }
+
+    public function test_profit_loss_sql_and_eloquent_summaries_match_for_uninvoiced_customer_pph_fallback(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customerPph = Customer::create([
+            'code' => 'CUST-PPH-2',
+            'name' => 'PT. LOGISLY TEST',
+            'pph' => 2,
+            'pphBaseType' => 'subtotal',
+        ]);
+
+        $orderUninvoiced = Order::create([
+            'code' => 'ORD-EST-01',
+            'shipmentNumber' => 'SHP-EST-01',
+            'orderDate' => '2026-11-05',
+            'customerCode' => $customerPph->code,
+            'fleetCode' => $this->fleetB->code,
+            'plateNumber' => $this->fleetB->plateNumber,
+            'qty' => 1,
+            'price' => 5_000_000,
+            'routeAmount' => 5_000_000,
+            'vendorPrice' => 4_000_000,
+            'personalVendorPrice' => 0,
+        ]);
+
+        OrderCost::create([
+            'code' => 'OC-EST-01',
+            'orderCode' => $orderUninvoiced->code,
+            'componentType' => 'CC-01',
+            'nominal' => 500_000,
+            'type' => 'On Charge',
+        ]);
+
+        // Estimated PPh = 2% x (5.000.000 + 500.000) = 110.000
+        $service = app(ProfitLossService::class);
+
+        $sqlResult = $service->calculatePerFleetSummaries(
+            Fleet::where('code', $this->fleetB->code),
+            '2026-11-01',
+            '2026-11-30'
+        );
+
+        $eloquentFleet = Fleet::with($service->fleetReportRelations('2026-11-01', '2026-11-30'))
+            ->where('code', $this->fleetB->code)
+            ->firstOrFail();
+        $eloquentSummary = $service->calculateFleetSummary($eloquentFleet);
+
+        $this->assertSame(4_500_000.0, $sqlResult['perFleet'][$this->fleetB->code]['basicSales']);
+        $this->assertSame(0.0, $sqlResult['perFleet'][$this->fleetB->code]['orderCost']);
+        $this->assertSame(4_500_000.0, $eloquentSummary['basicSales']);
+        $this->assertSame(0.0, $eloquentSummary['orderCost']);
+        $this->assertSame(110_000.0, $sqlResult['perFleet'][$this->fleetB->code]['tax']);
+        $this->assertSame(110_000.0, $eloquentSummary['tax']);
+        $this->assertSame($eloquentSummary['netProfit'], $sqlResult['perFleet'][$this->fleetB->code]['netProfit']);
     }
 
     private function createMinimalSchema(): void
@@ -336,6 +397,8 @@ class ProfitLossReportTest extends TestCase
             $table->string('id')->primary();
             $table->string('code');
             $table->string('name');
+            $table->decimal('pph', 8, 2)->default(0);
+            $table->string('pphBaseType', 20)->default('subtotal');
             $table->softDeletes();
             $table->timestamps();
         });
@@ -593,7 +656,7 @@ class ProfitLossReportTest extends TestCase
             'value' => 100_000,
         ]);
 
-        // Order 1 (in Oct 2026): vendorPrice 2.5M, allowance 200k, addCost 150k, tonase 100k, invoice pph 50k
+        // Order 1 (in Oct 2026): vendorPrice 2.5M, allowance 200k, On Charge 150k (+basicSales), Operational 120k (+orderCost), tonase 100k, invoice pph 50k
         $order1 = Order::create([
             'code' => 'ORD-01',
             'shipmentNumber' => 'SHP-001',
@@ -613,6 +676,14 @@ class ProfitLossReportTest extends TestCase
             'componentType' => $allowanceComp->code,
             'nominal' => 150_000,
             'type' => 'On Charge',
+        ]);
+
+        OrderCost::create([
+            'code' => 'OC-02',
+            'orderCode' => $order1->code,
+            'componentType' => $allowanceComp->code,
+            'nominal' => 120_000,
+            'type' => 'Operational',
         ]);
 
         $invoice1 = Invoice::create([

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Report;
 use App\Exports\OverallReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\Master\Customer;
+use App\Models\Master\Fleet;
 use App\Models\Master\FleetCompany;
 use App\Models\Operational\Order;
 use App\Services\Report\OverallReportService;
@@ -26,12 +27,19 @@ class OverallReportController extends Controller
     {
         $customers = Customer::query()->orderBy('name')->get(['code', 'name']);
         $fleetCompanies = FleetCompany::query()->orderBy('name')->get(['code', 'name', 'type']);
+        $plateNumbers = Fleet::query()
+            ->whereNotNull('plateNumber')
+            ->where('plateNumber', '!=', '')
+            ->orderBy('plateNumber')
+            ->distinct()
+            ->pluck('plateNumber');
 
         return view($this->view.'index')
             ->with('view', $this->view)
             ->with('title', $this->title)
             ->with('customers', $customers)
-            ->with('fleetCompanies', $fleetCompanies);
+            ->with('fleetCompanies', $fleetCompanies)
+            ->with('plateNumbers', $plateNumbers);
     }
 
     public function datatable(Request $request)
@@ -58,8 +66,9 @@ class OverallReportController extends Controller
         };
 
         $rowsCache = [];
-        $getRow = function (Order $order) use (&$rowsCache): array {
-            return $rowsCache[$order->id] ??= $this->service->buildRow($order);
+        $invoiceWeightCache = [];
+        $getRow = function (Order $order) use (&$rowsCache, &$invoiceWeightCache): array {
+            return $rowsCache[$order->id] ??= $this->service->buildRow($order, $invoiceWeightCache);
         };
 
         return DataTables::of($query)
@@ -119,7 +128,8 @@ class OverallReportController extends Controller
         $query = $this->service->filteredQuery($this->extractFilters($request));
         $this->service->applySearch($query, trim((string) $request->input('search', '')));
 
-        $rows = $query->get()->map(fn (Order $o) => $this->service->buildRow($o));
+        $invoiceWeightCache = [];
+        $rows = $query->get()->map(fn (Order $o) => $this->service->buildRow($o, $invoiceWeightCache));
 
         return response()->json($this->service->sumRows($rows));
     }
@@ -142,11 +152,12 @@ class OverallReportController extends Controller
         $query = $this->service->filteredQuery($filters);
         $this->service->applySearch($query, $search);
 
+        $invoiceWeightCache = [];
         $rows = $query
             ->orderBy('order.orderDate')
             ->orderBy('order.created_at')
             ->get()
-            ->map(fn (Order $o) => $this->service->buildRow($o));
+            ->map(fn (Order $o) => $this->service->buildRow($o, $invoiceWeightCache));
 
         $customerName = $filters['customerCode']
             ? Customer::query()->where('code', $filters['customerCode'])->value('name')
@@ -168,6 +179,7 @@ class OverallReportController extends Controller
             'totals' => $this->service->sumRows($rows),
             'customerName' => $customerName,
             'fleetCompanyName' => $fleetCompanyName,
+            'plateNumber' => $filters['plateNumber'],
             'startDate' => $filters['startDate'],
             'endDate' => $filters['endDate'],
             'factoryStatus' => $filters['factoryStatus'],
@@ -212,13 +224,14 @@ class OverallReportController extends Controller
     }
 
     /**
-     * @return array{startDate: ?string, endDate: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}
+     * @return array{startDate: ?string, endDate: ?string, plateNumber: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}
      */
     private function extractFilters(Request $request): array
     {
         return [
             'startDate' => $request->input('startDate') ?: null,
             'endDate' => $request->input('endDate') ?: null,
+            'plateNumber' => trim((string) $request->input('plateNumber', '')) ?: null,
             'customerCode' => $request->input('customerCode') ?: null,
             'fleetCompanyCode' => $request->input('fleetCompanyCode') ?: null,
             'factoryStatus' => $request->input('factoryStatus') ?: null,

@@ -70,6 +70,7 @@
         <h1>LAPORAN KESELURUHAN</h1>
         <div class="info">
             <strong>Periode Muat:</strong> {{ $startLabel }} s/d {{ $endLabel }} |
+            <strong>No. Kendaraan:</strong> {{ $plateNumber ?? 'Semua' }} |
             <strong>Pabrik:</strong> {{ $customerName ?? 'Semua' }} |
             <strong>Pemilik Kendaraan:</strong> {{ $fleetCompanyName ?? 'Semua' }} |
             <strong>Status Pabrik:</strong> {{ $factoryStatusLabel }} |

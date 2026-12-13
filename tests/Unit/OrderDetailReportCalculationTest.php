@@ -328,4 +328,37 @@ class OrderDetailReportCalculationTest extends TestCase
         $this->assertSame(62_000.0, $totals['tax']);
         $this->assertSame(2_738_000.0, $totals['net_profit']);
     }
+
+    public function test_uninvoiced_order_without_direct_payment_uses_customer_master_pph_fallback(): void
+    {
+        $order = $this->makeOrderWithCompanies('Internal', 'PHL', 'PHL', [
+            'shipmentNumber' => 'SHP-NON-INV',
+            'qty' => 1,
+            'price' => 10_000_000,
+            'routeAmount' => 10_000_000,
+        ]);
+        $order->customer->pph = 2;
+        $order->customer->pphBaseType = 'subtotal';
+
+        $order->setRelation('cost', new Collection([
+            new OrderCost(['type' => 'On Charge', 'componentName' => 'Ongkos Bongkar', 'nominal' => 300_000]),
+            new OrderCost(['type' => 'Operational', 'componentName' => 'Tol Lampung', 'nominal' => 3_780_200]),
+        ]));
+
+        $breakdown = $this->service->calculateOrderBreakdown($order);
+
+        // Omset 10.000.000 + On Charge 300.000 - Biaya 3.780.200 = Laba Kotor 6.519.800
+        // Estimasi PPh 2% x (10.000.000 + 300.000) = 206.000
+        // Laba Bersih = 6.519.800 - 206.000 = 6.313.800
+        $this->assertSame(6_519_800.0, $breakdown['gross_profit']);
+        $this->assertSame(206_000.0, $breakdown['tax']);
+        $this->assertSame('customer_estimate', $breakdown['tax_source']);
+        $this->assertSame(2.0, $breakdown['tax_rate']);
+        $this->assertSame(6_313_800.0, $breakdown['net_profit']);
+
+        $exportRows = $this->service->prepareExportRows([$order]);
+        $totals = $this->service->computeGrandTotals($exportRows);
+        $this->assertSame(206_000.0, $totals['tax']);
+        $this->assertSame(6_313_800.0, $totals['net_profit']);
+    }
 }

@@ -10,6 +10,7 @@ use App\Models\Finance\InvoiceDetail;
 use App\Models\Finance\OrderPayment;
 use App\Models\Inventory\Item;
 use App\Models\Master\CostComponent;
+use App\Models\Master\Customer;
 use App\Models\Master\Fleet;
 use App\Models\Operational\Order;
 use App\Models\Operational\OrderCost;
@@ -113,6 +114,77 @@ class ProfitLossCalculationTest extends TestCase
         $this->assertSame(0.0, $this->service->resolveOrderTax($unpaidOrder));
     }
 
+    public function test_tax_falls_back_to_customer_master_pph_when_unbilled_and_respects_basis(): void
+    {
+        // 1. Unbilled order (no invoice, no orderPayment) with customer pph 2% subtotal basis (route + on charge)
+        $subtotalOrder = new Order([
+            'routeAmount' => 10_000_000,
+            'qty' => 1,
+            'price' => 10_000_000,
+        ]);
+        $subtotalOrder->setRelation('customer', new Customer([
+            'pph' => 2,
+            'pphBaseType' => 'subtotal',
+        ]));
+        $subtotalOrder->setRelation('cost', new Collection([
+            new OrderCost(['type' => 'On Charge', 'nominal' => 300_000]),
+            new OrderCost(['type' => 'Operational', 'nominal' => 500_000]),
+        ]));
+
+        $subtotalDetails = $this->service->resolveOrderTaxDetails($subtotalOrder);
+        $this->assertSame(206_000.0, $subtotalDetails['amount']);
+        $this->assertSame('customer_estimate', $subtotalDetails['source']);
+        $this->assertSame(2.0, $subtotalDetails['rate']);
+
+        // 2. Unbilled order with customer pph 2% route basis (ignores On Charge)
+        $routeOrder = new Order([
+            'routeAmount' => 10_000_000,
+        ]);
+        $routeOrder->setRelation('customer', new Customer([
+            'pph' => 2,
+            'pphBaseType' => 'route',
+        ]));
+        $routeOrder->setRelation('cost', new Collection([
+            new OrderCost(['type' => 'On Charge', 'nominal' => 300_000]),
+        ]));
+
+        $this->assertSame(200_000.0, $this->service->resolveOrderTax($routeOrder));
+
+        // 3. Unbilled order with null orderPayment.pph falls back to customer master PPh
+        $nullPaymentPphOrder = new Order(['routeAmount' => 5_000_000]);
+        $nullPaymentPphOrder->setRelation('customer', new Customer(['pph' => 2, 'pphBaseType' => 'subtotal']));
+        $nullPaymentPphOrder->setRelation('orderPayment', new OrderPayment(['pph' => null]));
+        $nullPaymentPphOrder->setRelation('cost', new Collection);
+
+        $this->assertSame(100_000.0, $this->service->resolveOrderTax($nullPaymentPphOrder));
+
+        // 4. Explicit 0 on orderPayment is respected (not overridden by customer master)
+        $explicitZeroPaymentOrder = new Order(['routeAmount' => 5_000_000]);
+        $explicitZeroPaymentOrder->setRelation('customer', new Customer(['pph' => 2, 'pphBaseType' => 'subtotal']));
+        $explicitZeroPaymentOrder->setRelation('orderPayment', new OrderPayment(['pph' => 0]));
+
+        $zeroPaymentDetails = $this->service->resolveOrderTaxDetails($explicitZeroPaymentOrder);
+        $this->assertSame(0.0, $zeroPaymentDetails['amount']);
+        $this->assertSame('direct_payment', $zeroPaymentDetails['source']);
+
+        // 5. Explicit 0 on invoice is respected (not overridden by customer master)
+        $explicitZeroInvoiceOrder = new Order(['routeAmount' => 5_000_000]);
+        $explicitZeroInvoiceOrder->setRelation('customer', new Customer(['pph' => 2, 'pphBaseType' => 'subtotal']));
+        $zeroInvoice = new Invoice(['pphAmount' => 0]);
+        $zeroInvoiceDetail = new InvoiceDetail;
+        $zeroInvoiceDetail->setRelation('invoice', $zeroInvoice);
+        $explicitZeroInvoiceOrder->setRelation('invoiceDetail', $zeroInvoiceDetail);
+
+        $zeroInvoiceDetails = $this->service->resolveOrderTaxDetails($explicitZeroInvoiceOrder);
+        $this->assertSame(0.0, $zeroInvoiceDetails['amount']);
+        $this->assertSame('invoice', $zeroInvoiceDetails['source']);
+
+        // 6. Customer without PPh setting (0 or null) returns 0
+        $noTaxCustomerOrder = new Order(['routeAmount' => 5_000_000]);
+        $noTaxCustomerOrder->setRelation('customer', new Customer(['pph' => 0]));
+        $this->assertSame(0.0, $this->service->resolveOrderTax($noTaxCustomerOrder));
+    }
+
     public function test_fleet_summary_handles_null_route_and_null_cost_component_safely(): void
     {
         $nullRouteOrder = new Order([
@@ -187,6 +259,7 @@ class ProfitLossCalculationTest extends TestCase
         $order->setRelation('route', $route);
         $order->setRelation('cost', new Collection([
             new OrderCost(['type' => 'On Charge', 'nominal' => 200_000]),
+            new OrderCost(['type' => 'Operational', 'nominal' => 75_000]),
         ]));
         $order->setRelation('orderPayment', new OrderPayment(['pph' => 100_000]));
 
@@ -205,13 +278,14 @@ class ProfitLossCalculationTest extends TestCase
 
         $summary = $this->service->calculateFleetSummary($fleet, $bonuses);
 
-        $this->assertSame(5_000_000.0, $summary['basicSales']);
+        // On Charge (200k) menambah basicSales, bukan additionalCost/orderCost.
+        $this->assertSame(5_200_000.0, $summary['basicSales']);
         $this->assertSame(300_000.0, $summary['basicAllowance']);
-        $this->assertSame(200_000.0, $summary['additionalCost']);
+        $this->assertSame(75_000.0, $summary['additionalCost']);
         $this->assertSame(150_000.0, $summary['tonase']);
-        $this->assertSame(650_000.0, $summary['orderCost']);
+        $this->assertSame(525_000.0, $summary['orderCost']);
         $this->assertSame(500_000.0, $summary['maintenance']);
         $this->assertSame(100_000.0, $summary['tax']);
-        $this->assertSame(3_750_000.0, $summary['netProfit']);
+        $this->assertSame(4_075_000.0, $summary['netProfit']);
     }
 }

@@ -552,6 +552,8 @@ class MasterReportSystemFilterExportTest extends TestCase
             $table->string('code')->unique();
             $table->string('name');
             $table->string('companyCode')->nullable();
+            $table->decimal('pph', 8, 2)->default(0);
+            $table->string('pphBaseType', 20)->default('subtotal');
             $table->timestamps();
             $table->softDeletes();
         });

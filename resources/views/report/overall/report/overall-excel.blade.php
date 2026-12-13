@@ -30,7 +30,7 @@
             </tr>
             <tr>
                 <th colspan="35">
-                    Periode Muat: {{ $startLabel }} s/d {{ $endLabel }}  |  Pabrik: {{ $customerName ?? 'Semua' }}  |  Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }}  |  Status Pabrik: {{ $factoryStatusLabel }}  |  Status Vendor: {{ $vendorStatusLabel }}@if ($searchText !== '')  |  Pencarian: {{ $searchText }}@endif  |  Total Order: {{ number_format($totalRows, 0, ',', '.') }}  |  Dicetak: {{ $printedAt }}
+                    Periode Muat: {{ $startLabel }} s/d {{ $endLabel }}  |  No. Kendaraan: {{ $plateNumber ?: 'Semua' }}  |  Pabrik: {{ $customerName ?? 'Semua' }}  |  Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }}  |  Status Pabrik: {{ $factoryStatusLabel }}  |  Status Vendor: {{ $vendorStatusLabel }}@if ($searchText !== '')  |  Pencarian: {{ $searchText }}@endif  |  Total Order: {{ number_format($totalRows, 0, ',', '.') }}  |  Dicetak: {{ $printedAt }}
                 </th>
             </tr>
             <tr>

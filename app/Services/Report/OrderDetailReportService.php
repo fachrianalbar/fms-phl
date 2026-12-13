@@ -212,12 +212,15 @@ class OrderDetailReportService
         $costs = $this->classifyOrderCosts($order);
 
         $grossProfit = $omset['omset'] + $costs['income_total'] - $costs['total_cost'];
-        $tax = $this->profitLossService->resolveOrderTax($order, $invoiceWeightCache);
+        $taxDetails = $this->profitLossService->resolveOrderTaxDetails($order, $invoiceWeightCache);
+        $tax = $taxDetails['amount'];
         $netProfit = $grossProfit - $tax;
 
         return array_merge($omset, $costs, [
             'gross_profit' => $grossProfit,
             'tax' => $tax,
+            'tax_source' => $taxDetails['source'],
+            'tax_rate' => $taxDetails['rate'],
             'net_profit' => $netProfit,
         ]);
     }

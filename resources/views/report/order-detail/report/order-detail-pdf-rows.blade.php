@@ -40,6 +40,7 @@
                 <div style="font-size: 6.5px; color: #0284c7;">(Antar PT)</div>
             @endif
         </td>
+        <td class="text-right">{{ $tax > 0 ? number_format($tax, 0, ',', '.') : '-' }}</td>
         <td class="text-left">
             @if (empty($incomeDetails))
                 -
@@ -81,7 +82,6 @@
         </td>
         <td class="text-right">{{ number_format($totalCost, 0, ',', '.') }}</td>
         <td class="text-right">{{ number_format($grossProfit, 0, ',', '.') }}</td>
-        <td class="text-right">{{ $tax > 0 ? number_format($tax, 0, ',', '.') : '-' }}</td>
         <td class="text-right" style="font-weight: bold;">{{ number_format($netProfit, 0, ',', '.') }}</td>
     </tr>
 @endforeach

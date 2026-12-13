@@ -68,13 +68,13 @@
                 <th>Qty</th>
                 <th>Harga Satuan</th>
                 <th>Total Omset</th>
+                <th>Potongan Pajak (PPh)</th>
                 <th>Biaya Ditagihkan</th>
                 <th>Komisi</th>
                 <th>Gaji</th>
                 <th>Detail Biaya (Tidak Ditagihkan)</th>
                 <th>Total Biaya (Tidak Ditagihkan)</th>
                 <th>Laba Kotor</th>
-                <th>Potongan Pajak (PPh)</th>
                 <th>Laba Bersih</th>
             </tr>
         </thead>

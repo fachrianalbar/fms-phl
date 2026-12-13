@@ -53,16 +53,16 @@ class OrderDetailReport implements FromView, ShouldAutoSize, WithColumnFormattin
             'I' => '#,##0.##', // Qty
             'J' => '#,##0',    // Harga Satuan
             'K' => '#,##0',    // Total Omset
-            'M' => '#,##0',    // Nominal Biaya Ditagihkan
-            'N' => '#,##0',    // Total Biaya Ditagihkan
-            'P' => '#,##0',    // Nominal Komisi
-            'Q' => '#,##0',    // Total Komisi
-            'S' => '#,##0',    // Nominal Gaji
-            'T' => '#,##0',    // Total Gaji
-            'V' => '#,##0',    // Nominal Biaya Lainnya
-            'W' => '#,##0',    // Total Biaya Tidak Ditagihkan
-            'X' => '#,##0',    // Laba Kotor
-            'Y' => '#,##0',    // Potongan Pajak PPh
+            'L' => '#,##0',    // Potongan Pajak PPh
+            'N' => '#,##0',    // Nominal Biaya Ditagihkan
+            'O' => '#,##0',    // Total Biaya Ditagihkan
+            'Q' => '#,##0',    // Nominal Komisi
+            'R' => '#,##0',    // Total Komisi
+            'T' => '#,##0',    // Nominal Gaji
+            'U' => '#,##0',    // Total Gaji
+            'W' => '#,##0',    // Nominal Biaya Lainnya
+            'X' => '#,##0',    // Total Biaya Tidak Ditagihkan
+            'Y' => '#,##0',    // Laba Kotor
             'Z' => '#,##0',    // Laba Bersih
         ];
     }

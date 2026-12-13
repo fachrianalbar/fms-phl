@@ -279,12 +279,20 @@ class OrderDetailController extends Controller
                     $this->filterProfitColumn($query, $keyword);
                 })
                 ->addColumn('tax', function ($row) use ($getBreakdown) {
-                    $tax = $getBreakdown($row)['tax'];
+                    $breakdown = $getBreakdown($row);
+                    $tax = $breakdown['tax'];
                     if ($tax <= 0) {
                         return '<span class="text-muted small">-</span>';
                     }
 
-                    return '<span class="fw-semibold text-warning">Rp '.number_format($tax, 0, ',', '.').'</span>';
+                    $titleAttr = '';
+                    if (($breakdown['tax_source'] ?? null) === 'customer_estimate') {
+                        $rate = (float) ($breakdown['tax_rate'] ?? 0);
+                        $rateLabel = rtrim(rtrim(number_format($rate, 2, ',', '.'), '0'), ',');
+                        $titleAttr = ' title="Estimasi PPh '.e($rateLabel).'% dari data pelanggan (belum ada invoice/nota)"';
+                    }
+
+                    return '<span class="fw-semibold text-warning"'.$titleAttr.'>Rp '.number_format($tax, 0, ',', '.').'</span>';
                 })
                 ->filterColumn('tax', function (Builder $query, string $keyword) {
                     $digits = $this->extractSearchDigits($keyword);
@@ -294,9 +302,22 @@ class OrderDetailController extends Controller
                         return;
                     }
 
-                    $query->where(function (Builder $q) use ($digits) {
+                    $baseRouteSql = '(CASE WHEN COALESCE(`order`.routeAmount, 0) > 0 THEN `order`.routeAmount ELSE COALESCE(`order`.qty, 0) * COALESCE(`order`.price, 0) END)';
+                    $onChargeSql = 'COALESCE((SELECT SUM(oc.nominal) FROM order_cost oc WHERE oc.orderCode = `order`.code AND LOWER(TRIM(COALESCE(oc.type, \'\'))) = \'on charge\'), 0)';
+                    $estimatedDppSql = "(CASE WHEN COALESCE(customer.pphBaseType, 'subtotal') = 'route' THEN {$baseRouteSql} ELSE ({$baseRouteSql} + {$onChargeSql}) END)";
+                    $estimatedTaxSql = "ROUND({$estimatedDppSql} * (COALESCE(customer.pph, 0) / 100.0), 0)";
+
+                    $query->where(function (Builder $q) use ($digits, $estimatedTaxSql) {
                         $q->whereHas('invoiceDetail.invoice', fn (Builder $iq) => $iq->whereRaw('CAST(pphAmount AS CHAR) LIKE ?', ['%'.$digits.'%']))
-                            ->orWhereHas('orderPayment', fn (Builder $pq) => $pq->whereRaw('CAST(pph AS CHAR) LIKE ?', ['%'.$digits.'%']));
+                            ->orWhereHas('orderPayment', fn (Builder $pq) => $pq->whereNotNull('pph')->whereRaw('CAST(pph AS CHAR) LIKE ?', ['%'.$digits.'%']))
+                            ->orWhere(function (Builder $estQ) use ($digits, $estimatedTaxSql) {
+                                $estQ->whereDoesntHave('invoiceDetail.invoice')
+                                    ->whereDoesntHave('orderPayment', fn (Builder $pq) => $pq->whereNotNull('pph'))
+                                    ->whereHas('customer', function (Builder $cq) use ($digits, $estimatedTaxSql) {
+                                        $cq->where('customer.pph', '>', 0)
+                                            ->whereRaw('CAST('.$estimatedTaxSql.' AS CHAR) LIKE ?', ['%'.$digits.'%']);
+                                    });
+                            });
                     });
                 })
                 ->addColumn('profit', function ($row) use ($getBreakdown) {

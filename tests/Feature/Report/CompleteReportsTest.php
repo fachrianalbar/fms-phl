@@ -4,6 +4,7 @@ namespace Tests\Feature\Report;
 
 use App\Http\Controllers\Report\FactoryTaxController;
 use App\Models\Finance\Invoice;
+use App\Models\Finance\InvoiceDetail;
 use App\Models\Finance\VendorPayment;
 use App\Models\Inventory\Supplier;
 use App\Models\Master\Company;
@@ -378,6 +379,75 @@ class CompleteReportsTest extends TestCase
         $this->assertSame(12000000.0, $rowNullPph['factory_total']);
     }
 
+    public function test_overall_report_multi_order_invoice_prorates_pph_without_leaking_on_charge_to_other_orders(): void
+    {
+        $service = app(OverallReportService::class);
+
+        $customer = new Customer(['name' => 'PT. PABRIK MULTI INV', 'pph' => 2.0, 'pphBaseType' => 'subtotal']);
+
+        // Order 1: routeAmount 101.871.200 + On Charge 750.000 => DPP = 102.621.200 => PPh 2% = 2.052.424
+        $orderWithOnCharge = new Order([
+            'orderDate' => '2026-12-10',
+            'qty' => 1,
+            'price' => 101_871_200,
+            'routeAmount' => 101_871_200,
+        ]);
+        $orderWithOnCharge->setRelation('customer', $customer);
+        $orderWithOnCharge->setRelation('cost', collect([
+            new OrderCost(['type' => 'On Charge', 'nominal' => 750_000]),
+        ]));
+
+        // Order 2 (kasus user): routeAmount 3.628.800 + On Charge 0 => DPP = 3.628.800 => PPh 2% harus tepat 72.576 (bukan 73.092)
+        $orderNoOnCharge = new Order([
+            'orderDate' => '2026-12-10',
+            'qty' => 1,
+            'price' => 3_628_800,
+            'routeAmount' => 3_628_800,
+        ]);
+        $orderNoOnCharge->setRelation('customer', $customer);
+        $orderNoOnCharge->setRelation('cost', collect());
+
+        $invoice = new Invoice([
+            'invoiceNumber' => 'INV/MULTI/2026/001',
+            'routeAmount' => 105_500_000,
+            'invoiceAmount' => 106_250_000,
+            'pphRate' => 2.0,
+            'pphBaseType' => 'subtotal',
+            'pphAmount' => 2_125_000, // 2% x 106.250.000 = 2.052.424 + 72.576
+        ]);
+        $invoice->setRelation('payments', collect());
+        $invoice->setRelation('claims', collect());
+
+        $detail1 = new InvoiceDetail;
+        $detail1->setRelation('order', $orderWithOnCharge);
+        $detail1->setRelation('invoice', $invoice);
+
+        $detail2 = new InvoiceDetail;
+        $detail2->setRelation('order', $orderNoOnCharge);
+        $detail2->setRelation('invoice', $invoice);
+
+        $invoice->setRelation('details', collect([$detail1, $detail2]));
+
+        foreach ([[$orderWithOnCharge, $detail1], [$orderNoOnCharge, $detail2]] as [$ord, $det]) {
+            $ord->setRelation('invoiceDetail', $det);
+            $ord->setRelation('orderMaterial', collect());
+            $ord->setRelation('material', null);
+            $ord->setRelation('route', null);
+            $ord->setRelation('fleet', null);
+            $ord->setRelation('orderPayment', null);
+            $ord->setRelation('vendorPayments', collect());
+            $ord->setRelation('orderCommissions', collect());
+        }
+
+        $cache = [];
+        $row1 = $service->buildRow($orderWithOnCharge, $cache);
+        $row2 = $service->buildRow($orderNoOnCharge, $cache);
+
+        $this->assertSame(2_052_424.0, $row1['factory_tax']);
+        $this->assertSame(72_576.0, $row2['factory_tax']);
+        $this->assertSame(2_125_000.0, $row1['factory_tax'] + $row2['factory_tax']);
+    }
+
     public function test_overall_report_resolves_personal_vendor_oa_and_derives_vendor_pph_when_unbilled(): void
     {
         $service = app(OverallReportService::class);
@@ -611,6 +681,62 @@ class CompleteReportsTest extends TestCase
         $this->assertEqualsWithDelta((float) $totalsProbe['profit'], (float) $sheet->getCell('AH'.$sheet->getHighestRow())->getValue(), 0.01);
 
         // Verifikasi PDF: valid PDF + header metadata & row count konsisten
+        $pdfResp = $this->actingAs($this->admin)->get(route('report.overall.pdf', $params));
+        $pdfResp->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdfResp->getContent());
+    }
+
+    public function test_overall_report_filters_by_plate_number_across_index_datatable_totals_excel_and_pdf(): void
+    {
+        $order = Order::query()
+            ->whereNull('deleted_at')
+            ->whereNotNull('plateNumber')
+            ->where('plateNumber', '<>', '')
+            ->orderByDesc('orderDate')
+            ->firstOrFail();
+
+        $plate = trim((string) $order->plateNumber);
+        $date = \Carbon\Carbon::parse($order->orderDate)->format('Y-m-d');
+        $params = [
+            'startDate' => $date,
+            'endDate' => $date,
+            'plateNumber' => $plate,
+        ];
+
+        $this->actingAs($this->admin)
+            ->get(route('report.overall.index'))
+            ->assertOk()
+            ->assertSee('id="plateNumber"', false);
+
+        $totals = $this->actingAs($this->admin)
+            ->getJson(route('dt.report-overall-totals', $params))
+            ->assertOk()
+            ->json();
+
+        $expectedCount = (int) ($totals['count'] ?? 0);
+        $this->assertGreaterThan(0, $expectedCount);
+
+        $dtResp = $this->actingAs($this->admin)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->getJson(route('dt.report-overall').'?'.http_build_query(array_merge($params, [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 100,
+            ])))
+            ->assertOk();
+
+        $this->assertSame($expectedCount, (int) $dtResp->json('recordsFiltered'));
+        foreach ($dtResp->json('data') as $row) {
+            $this->assertStringContainsStringIgnoringCase($plate, (string) $row['plate_number']);
+        }
+
+        $excelResp = $this->actingAs($this->admin)->get(route('report.overall.excel', $params));
+        $excelResp->assertOk();
+        $spreadsheet = IOFactory::load($excelResp->baseResponse->getFile()->getPathname());
+        $sheet = $spreadsheet->getActiveSheet();
+        $this->assertStringContainsString('No. Kendaraan: '.$plate, (string) $sheet->getCell('A2')->getValue());
+        $this->assertSame(4 + $expectedCount + 1, $sheet->getHighestRow());
+
         $pdfResp = $this->actingAs($this->admin)->get(route('report.overall.pdf', $params));
         $pdfResp->assertOk();
         $this->assertStringStartsWith('%PDF', $pdfResp->getContent());

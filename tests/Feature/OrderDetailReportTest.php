@@ -91,14 +91,17 @@ class OrderDetailReportTest extends TestCase
         $response = $this->get(route('report.order-detail.index'));
         $response->assertOk();
 
-        $response->assertSee('Qty');
-        $response->assertSee('Harga Satuan');
-        $response->assertSee('Total Omset');
-        $response->assertSee('Komisi');
-        $response->assertSee('Gaji');
-        $response->assertSee('Laba Kotor');
-        $response->assertSee('Potongan Pajak (PPh)');
-        $response->assertSee('Laba Bersih');
+        $response->assertSeeInOrder([
+            'Qty',
+            'Harga Satuan',
+            'Total Omset',
+            'Potongan Pajak (PPh)',
+            'Biaya Ditagihkan',
+            'Komisi',
+            'Gaji',
+            'Laba Kotor',
+            'Laba Bersih',
+        ]);
     }
 
     public function test_datatable_computes_omset_cross_internal_costs_tax_and_net_profit(): void
@@ -279,6 +282,159 @@ class OrderDetailReportTest extends TestCase
         $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
     }
 
+    public function test_uninvoiced_order_shows_estimated_customer_pph_in_datatable_search_and_exports(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customerLogisly = Customer::create([
+            'code' => 'CUST-LOGISLY',
+            'name' => 'PT. LOGISLY',
+            'companyCode' => 'PHL',
+            'pph' => 2,
+            'pphBaseType' => 'subtotal',
+        ]);
+
+        // Uninvoiced order without OrderPayment: routeAmount 10.000.000 + On Charge 300.000 = DPP 10.300.000
+        // Estimated PPh = 2% x 10.300.000 = 206.000
+        // Costs: 3.780.200 -> Gross Profit = 6.519.800 -> Net Profit = 6.313.800
+        $orderUninvoiced = Order::create([
+            'code' => 'ORD-NO-INV',
+            'shipmentNumber' => 'SHP-NO-INV',
+            'orderDate' => '2026-12-10',
+            'customerCode' => $customerLogisly->code,
+            'materialCode' => 'MAT-01',
+            'unitCode' => 'UNIT-01',
+            'routeCode' => 'RT-01',
+            'orderTypeCode' => 'OT-01',
+            'fleetTypeCode' => 'FT-01',
+            'driverCode' => 'DRV-01',
+            'driverName' => 'Ahmad Driver',
+            'fleetCode' => 'FL-SAME',
+            'plateNumber' => 'B 1111 PHL',
+            'status' => 4,
+            'qty' => 1,
+            'price' => 10_000_000,
+            'routeAmount' => 10_000_000,
+        ]);
+
+        OrderCost::create([
+            'code' => 'OC-NOINV-1',
+            'orderCode' => $orderUninvoiced->code,
+            'componentType' => 'CC-INC',
+            'componentName' => 'Ongkos Bongkar',
+            'nominal' => 300_000,
+            'type' => 'On Charge',
+        ]);
+        OrderCost::create([
+            'code' => 'OC-NOINV-2',
+            'orderCode' => $orderUninvoiced->code,
+            'componentType' => 'CC-SOL',
+            'componentName' => 'Tol Lampung',
+            'nominal' => 3_780_200,
+            'type' => 'Operational',
+        ]);
+
+        // Explicit zero PPh invoice for same 2% customer must still show '-' (not overridden)
+        $orderZeroInv = Order::create([
+            'code' => 'ORD-ZERO-INV',
+            'shipmentNumber' => 'SHP-ZERO-INV',
+            'orderDate' => '2026-12-11',
+            'customerCode' => $customerLogisly->code,
+            'materialCode' => 'MAT-01',
+            'unitCode' => 'UNIT-01',
+            'routeCode' => 'RT-01',
+            'orderTypeCode' => 'OT-01',
+            'fleetTypeCode' => 'FT-01',
+            'driverCode' => 'DRV-01',
+            'driverName' => 'Ahmad Driver',
+            'fleetCode' => 'FL-SAME',
+            'plateNumber' => 'B 1111 PHL',
+            'status' => 5,
+            'qty' => 1,
+            'price' => 5_000_000,
+            'routeAmount' => 5_000_000,
+        ]);
+        $zeroInvoice = Invoice::create([
+            'code' => 'INV-ZERO',
+            'invoiceNumber' => 'INV/2026/ZERO',
+            'pphAmount' => 0,
+            'pphBaseType' => 'subtotal',
+        ]);
+        InvoiceDetail::create([
+            'code' => 'INVD-ZERO',
+            'invoiceCode' => $zeroInvoice->code,
+            'orderCode' => $orderZeroInv->code,
+        ]);
+
+        // 1. Web DataTable returns estimated PPh 206.000 + tooltip + net profit 6.313.800
+        $dtResponse = $this->getJson(route('dt.order-detail', [
+            'startDate' => '2026-12-01',
+            'endDate' => '2026-12-31',
+        ]), ['X-Requested-With' => 'XMLHttpRequest']);
+
+        $dtResponse->assertOk();
+        $rows = collect($dtResponse->json('data'))->keyBy(
+            fn (array $row) => strip_tags((string) $row['shipmentNumber'])
+        );
+
+        $noInvRow = $rows->get('SHP-NO-INV');
+        $this->assertNotNull($noInvRow);
+        $this->assertStringContainsString('Rp 6.519.800', $noInvRow['gross_profit']);
+        $this->assertStringContainsString('Rp 206.000', $noInvRow['tax']);
+        $this->assertStringContainsString('Estimasi PPh 2%', $noInvRow['tax']);
+        $this->assertStringContainsString('Rp 6.313.800', $noInvRow['profit']);
+
+        $zeroInvRow = $rows->get('SHP-ZERO-INV');
+        $this->assertNotNull($zeroInvRow);
+        $this->assertSame('-', trim(strip_tags((string) $zeroInvRow['tax'])));
+        $this->assertStringContainsString('Rp 5.000.000', $zeroInvRow['profit']);
+
+        // 2. Global search by estimated PPh amount finds SHP-NO-INV
+        $searchRes = $this->getJson(route('dt.order-detail', [
+            'startDate' => '2026-12-01',
+            'endDate' => '2026-12-31',
+            'search' => ['value' => '206.000', 'regex' => 'false'],
+            'columns' => [
+                ['data' => 'tax', 'name' => 'tax', 'searchable' => 'true', 'orderable' => 'false', 'search' => ['value' => '', 'regex' => 'false']],
+            ],
+        ]), ['X-Requested-With' => 'XMLHttpRequest']);
+
+        $searchRes->assertOk();
+        $matchedShipments = collect($searchRes->json('data'))
+            ->map(fn (array $row) => strip_tags((string) $row['shipmentNumber']))
+            ->values()
+            ->all();
+        $this->assertSame(['SHP-NO-INV'], $matchedShipments);
+
+        // 3. Excel chunked export & PDF export run cleanly with estimated PPh
+        $initRes = $this->getJson(route('report.order-detail.excel-order-detail-init', [
+            'startDate' => '2026-12-01',
+            'endDate' => '2026-12-31',
+        ]));
+        $initRes->assertOk();
+        $downloadId = $initRes->json('download_id');
+
+        $this->getJson(route('report.order-detail.excel-order-detail-chunk', [
+            'download_id' => $downloadId,
+            'offset' => 0,
+            'limit' => 50,
+            'startDate' => '2026-12-01',
+            'endDate' => '2026-12-31',
+        ]))->assertOk();
+
+        $cachedRows = collect(Cache::get('excel_export_orders_'.$downloadId))->keyBy('shipment_number');
+        $this->assertSame(206_000.0, $cachedRows->get('SHP-NO-INV')['tax']);
+        $this->assertSame(6_313_800.0, $cachedRows->get('SHP-NO-INV')['net_profit']);
+        $this->assertSame(0.0, $cachedRows->get('SHP-ZERO-INV')['tax']);
+
+        $pdfRes = $this->get(route('report.order-detail.pdf-order-detail', [
+            'startDate' => '2026-12-01',
+            'endDate' => '2026-12-31',
+        ]));
+        $pdfRes->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
+    }
+
     private function createMinimalSchema(): void
     {
         Schema::create('users', function (Blueprint $table) {
@@ -426,6 +582,8 @@ class OrderDetailReportTest extends TestCase
             $table->string('code');
             $table->string('name');
             $table->string('companyCode')->nullable();
+            $table->decimal('pph', 8, 2)->default(0);
+            $table->string('pphBaseType', 20)->default('subtotal');
             $table->softDeletes();
             $table->timestamps();
         });

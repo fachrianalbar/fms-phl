@@ -31,7 +31,7 @@ class OverallReportExport implements FromView, WithColumnWidths, WithEvents, Wit
     protected array $totals = [];
 
     /**
-     * @param  array{startDate: ?string, endDate: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}  $filters
+     * @param  array{startDate: ?string, endDate: ?string, plateNumber?: ?string, customerCode: ?string, fleetCompanyCode: ?string, factoryStatus: ?string, vendorStatus: ?string}  $filters
      */
     public function __construct(protected array $filters, protected string $search = '')
     {
@@ -94,11 +94,12 @@ class OverallReportExport implements FromView, WithColumnWidths, WithEvents, Wit
         $query = $service->filteredQuery($this->filters);
         $service->applySearch($query, $this->search);
 
+        $invoiceWeightCache = [];
         $this->rows = $query
             ->orderBy('order.orderDate')
             ->orderBy('order.created_at')
             ->get()
-            ->map(fn (Order $o) => $service->buildRow($o))
+            ->map(fn (Order $o) => $service->buildRow($o, $invoiceWeightCache))
             ->values();
 
         $this->totals = $service->sumRows($this->rows);
@@ -115,6 +116,7 @@ class OverallReportExport implements FromView, WithColumnWidths, WithEvents, Wit
             ->with('totals', $this->totals)
             ->with('customerName', $customerName)
             ->with('fleetCompanyName', $fleetCompanyName)
+            ->with('plateNumber', $this->filters['plateNumber'] ?? null)
             ->with('startDate', $this->filters['startDate'])
             ->with('endDate', $this->filters['endDate'])
             ->with('factoryStatus', $this->filters['factoryStatus'])

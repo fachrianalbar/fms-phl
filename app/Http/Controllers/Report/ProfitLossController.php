@@ -186,6 +186,9 @@ class ProfitLossController extends Controller
 
                     $addCost = 0.0;
                     foreach ($row->cost ?? [] as $item) {
+                        if (strtolower(trim((string) ($item->type ?? ''))) === 'on charge') {
+                            continue;
+                        }
                         $addCost += (float) ($item->nominal ?? 0);
                     }
 
