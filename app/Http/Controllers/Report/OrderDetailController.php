@@ -302,20 +302,23 @@ class OrderDetailController extends Controller
                         return;
                     }
 
-                    $baseRouteSql = '(CASE WHEN COALESCE(`order`.routeAmount, 0) > 0 THEN `order`.routeAmount ELSE COALESCE(`order`.qty, 0) * COALESCE(`order`.price, 0) END)';
-                    $onChargeSql = 'COALESCE((SELECT SUM(oc.nominal) FROM order_cost oc WHERE oc.orderCode = `order`.code AND LOWER(TRIM(COALESCE(oc.type, \'\'))) = \'on charge\'), 0)';
-                    $estimatedDppSql = "(CASE WHEN COALESCE(customer.pphBaseType, 'subtotal') = 'route' THEN {$baseRouteSql} ELSE ({$baseRouteSql} + {$onChargeSql}) END)";
-                    $estimatedTaxSql = "ROUND({$estimatedDppSql} * (COALESCE(customer.pph, 0) / 100.0), 0)";
+                    $baseOmsetSql = '(CASE WHEN COALESCE(`order`.routeAmount, 0) > 0 THEN `order`.routeAmount ELSE COALESCE(`order`.qty, 0) * COALESCE(`order`.price, 0) END)';
+                    $vendorOmsetSql = '(CASE WHEN COALESCE(`order`.vendorPrice, 0) > 0 THEN `order`.vendorPrice ELSE COALESCE(`order`.personalVendorPrice, 0) END)';
+                    $estimatedTaxRouteSql = "ROUND({$baseOmsetSql} * (COALESCE(customer.pph, 0) / 100.0), 0)";
+                    $estimatedTaxVendorSql = "ROUND({$vendorOmsetSql} * (COALESCE(customer.pph, 0) / 100.0), 0)";
 
-                    $query->where(function (Builder $q) use ($digits, $estimatedTaxSql) {
+                    $query->where(function (Builder $q) use ($digits, $estimatedTaxRouteSql, $estimatedTaxVendorSql) {
                         $q->whereHas('invoiceDetail.invoice', fn (Builder $iq) => $iq->whereRaw('CAST(pphAmount AS CHAR) LIKE ?', ['%'.$digits.'%']))
                             ->orWhereHas('orderPayment', fn (Builder $pq) => $pq->whereNotNull('pph')->whereRaw('CAST(pph AS CHAR) LIKE ?', ['%'.$digits.'%']))
-                            ->orWhere(function (Builder $estQ) use ($digits, $estimatedTaxSql) {
+                            ->orWhere(function (Builder $estQ) use ($digits, $estimatedTaxRouteSql, $estimatedTaxVendorSql) {
                                 $estQ->whereDoesntHave('invoiceDetail.invoice')
                                     ->whereDoesntHave('orderPayment', fn (Builder $pq) => $pq->whereNotNull('pph'))
-                                    ->whereHas('customer', function (Builder $cq) use ($digits, $estimatedTaxSql) {
+                                    ->whereHas('customer', function (Builder $cq) use ($digits, $estimatedTaxRouteSql, $estimatedTaxVendorSql) {
                                         $cq->where('customer.pph', '>', 0)
-                                            ->whereRaw('CAST('.$estimatedTaxSql.' AS CHAR) LIKE ?', ['%'.$digits.'%']);
+                                            ->where(function (Builder $rateQ) use ($digits, $estimatedTaxRouteSql, $estimatedTaxVendorSql) {
+                                                $rateQ->whereRaw('CAST('.$estimatedTaxRouteSql.' AS CHAR) LIKE ?', ['%'.$digits.'%'])
+                                                    ->orWhereRaw('CAST('.$estimatedTaxVendorSql.' AS CHAR) LIKE ?', ['%'.$digits.'%']);
+                                            });
                                     });
                             });
                     });

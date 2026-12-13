@@ -33,7 +33,7 @@ class OrderDetailReportService
             'cost.costComponent',
             'invoiceDetail.invoice.details.order.cost',
             'orderPayment',
-        ])->orderBy('orderDate', 'desc');
+        ])->orderBy('orderDate', 'asc')->orderBy('created_at', 'asc');
 
         if ($request->filled('plateNumber')) {
             $query->wherePlateNumberLike($request->plateNumber);
@@ -212,7 +212,7 @@ class OrderDetailReportService
         $costs = $this->classifyOrderCosts($order);
 
         $grossProfit = $omset['omset'] + $costs['income_total'] - $costs['total_cost'];
-        $taxDetails = $this->profitLossService->resolveOrderTaxDetails($order, $invoiceWeightCache);
+        $taxDetails = $this->resolveDisplayedOmsetTaxDetails($order, (float) $omset['omset']);
         $tax = $taxDetails['amount'];
         $netProfit = $grossProfit - $tax;
 
@@ -223,6 +223,66 @@ class OrderDetailReportService
             'tax_rate' => $taxDetails['rate'],
             'net_profit' => $netProfit,
         ]);
+    }
+
+    /**
+     * PPh for this report follows the displayed omset (vendor/internal price on
+     * cross-company orders), not the customer invoice base. Rate comes from the
+     * invoice when invoiced, else the direct-payment snapshot, else customer master.
+     */
+    public function resolveDisplayedOmsetTax(Order $order, float $omset): float
+    {
+        return $this->resolveDisplayedOmsetTaxDetails($order, $omset)['amount'];
+    }
+
+    /**
+     * Resolve displayed-omset PPh along with its source metadata ('invoice', 'direct_payment', 'customer_estimate', 'none').
+     *
+     * @return array{amount: float, source: string, rate: ?float}
+     */
+    public function resolveDisplayedOmsetTaxDetails(Order $order, float $omset): array
+    {
+        $invoice = $order->invoiceDetail?->invoice;
+        if ($invoice) {
+            $rate = (float) ($invoice->pphAmount ?? 0) > 0 ? (float) ($invoice->pphRate ?? 0) : 0.0;
+            if ($rate <= 0 && (float) ($invoice->pphAmount ?? 0) > 0 && (float) ($invoice->pphBaseAmount ?? 0) > 0) {
+                $rate = (float) $invoice->pphAmount / (float) $invoice->pphBaseAmount * 100;
+            }
+            $amount = $rate > 0 ? round($omset * $rate / 100, 2) : 0.0;
+
+            return ['amount' => $amount, 'source' => 'invoice', 'rate' => $rate > 0 ? $rate : null];
+        }
+
+        if ($order->orderPayment) {
+            $rate = (float) ($order->orderPayment->pph_percent ?? 0);
+            if ($rate <= 0 && (float) ($order->orderPayment->pph ?? 0) > 0) {
+                $rate = (float) ($order->customer?->pph ?? 0);
+            }
+            if ($rate <= 0 && $order->orderPayment->pph === null) {
+                $customerRate = (float) ($order->customer?->pph ?? 0);
+                if ($customerRate > 0) {
+                    return [
+                        'amount' => round($omset * $customerRate / 100, 2),
+                        'source' => 'customer_estimate',
+                        'rate' => $customerRate,
+                    ];
+                }
+            }
+            $amount = $rate > 0 ? round($omset * $rate / 100, 2) : 0.0;
+
+            return ['amount' => $amount, 'source' => 'direct_payment', 'rate' => $rate > 0 ? $rate : null];
+        }
+
+        $rate = (float) ($order->customer?->pph ?? 0);
+        if ($rate > 0) {
+            return [
+                'amount' => round($omset * $rate / 100, 2),
+                'source' => 'customer_estimate',
+                'rate' => $rate,
+            ];
+        }
+
+        return ['amount' => 0.0, 'source' => 'none', 'rate' => null];
     }
 
     /**

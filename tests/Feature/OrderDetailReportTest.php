@@ -122,8 +122,8 @@ class OrderDetailReportTest extends TestCase
 
         // 1. Internal Sama PT (PHL -> PHL): routeAmount 2.500.000, On Charge 200.000, Komisi 100.000, Gaji 300.000, Solar 250.000
         //    total_cost = 650.000, gross_profit = 2.500.000 + 200.000 - 650.000 = 2.050.000
-        //    Invoice PPh 45.000 prorated across ORD-SAME (weight 2.700.000) + ORD-PEER (weight 1.800.000) => 45.000 * 2.7 / 4.5 = 27.000
-        //    net_profit = 2.050.000 - 27.000 = 2.023.000
+        //    Displayed-omset PPh: 1% (from invoice pphRate) x 2.500.000 = 25.000
+        //    net_profit = 2.050.000 - 25.000 = 2.025.000
         $samePt = $rows->get('SHP-SAME');
         $this->assertNotNull($samePt);
         $this->assertSame('10', $samePt['qty']);
@@ -139,8 +139,8 @@ class OrderDetailReportTest extends TestCase
         $this->assertStringNotContainsString('Gaji Supir', $samePt['cost_detail']);
         $this->assertStringContainsString('Rp 650.000', $samePt['total_cost']);
         $this->assertStringContainsString('Rp 2.050.000', $samePt['gross_profit']);
-        $this->assertStringContainsString('Rp 27.000', $samePt['tax']);
-        $this->assertStringContainsString('Rp 2.023.000', $samePt['profit']);
+        $this->assertStringContainsString('Rp 25.000', $samePt['tax']);
+        $this->assertStringContainsString('Rp 2.025.000', $samePt['profit']);
 
         // 2. Internal Beda PT (PHL customer + WTMS fleet): personalVendorPrice 1.600.000 (4 x 400.000), Direct Payment PPh 32.000
         $crossPt = $rows->get('SHP-CROSS');
@@ -366,7 +366,7 @@ class OrderDetailReportTest extends TestCase
             'orderCode' => $orderZeroInv->code,
         ]);
 
-        // 1. Web DataTable returns estimated PPh 206.000 + tooltip + net profit 6.313.800
+        // 1. Web DataTable returns estimated PPh 200.000 (2% x omset 10.000.000) + tooltip + net profit 6.319.800
         $dtResponse = $this->getJson(route('dt.order-detail', [
             'startDate' => '2026-12-01',
             'endDate' => '2026-12-31',
@@ -380,9 +380,9 @@ class OrderDetailReportTest extends TestCase
         $noInvRow = $rows->get('SHP-NO-INV');
         $this->assertNotNull($noInvRow);
         $this->assertStringContainsString('Rp 6.519.800', $noInvRow['gross_profit']);
-        $this->assertStringContainsString('Rp 206.000', $noInvRow['tax']);
+        $this->assertStringContainsString('Rp 200.000', $noInvRow['tax']);
         $this->assertStringContainsString('Estimasi PPh 2%', $noInvRow['tax']);
-        $this->assertStringContainsString('Rp 6.313.800', $noInvRow['profit']);
+        $this->assertStringContainsString('Rp 6.319.800', $noInvRow['profit']);
 
         $zeroInvRow = $rows->get('SHP-ZERO-INV');
         $this->assertNotNull($zeroInvRow);
@@ -393,7 +393,7 @@ class OrderDetailReportTest extends TestCase
         $searchRes = $this->getJson(route('dt.order-detail', [
             'startDate' => '2026-12-01',
             'endDate' => '2026-12-31',
-            'search' => ['value' => '206.000', 'regex' => 'false'],
+            'search' => ['value' => '200.000', 'regex' => 'false'],
             'columns' => [
                 ['data' => 'tax', 'name' => 'tax', 'searchable' => 'true', 'orderable' => 'false', 'search' => ['value' => '', 'regex' => 'false']],
             ],
@@ -423,8 +423,8 @@ class OrderDetailReportTest extends TestCase
         ]))->assertOk();
 
         $cachedRows = collect(Cache::get('excel_export_orders_'.$downloadId))->keyBy('shipment_number');
-        $this->assertSame(206_000.0, $cachedRows->get('SHP-NO-INV')['tax']);
-        $this->assertSame(6_313_800.0, $cachedRows->get('SHP-NO-INV')['net_profit']);
+        $this->assertSame(200_000.0, $cachedRows->get('SHP-NO-INV')['tax']);
+        $this->assertSame(6_319_800.0, $cachedRows->get('SHP-NO-INV')['net_profit']);
         $this->assertSame(0.0, $cachedRows->get('SHP-ZERO-INV')['tax']);
 
         $pdfRes = $this->get(route('report.order-detail.pdf-order-detail', [
@@ -721,6 +721,8 @@ class OrderDetailReportTest extends TestCase
             $table->integer('onChargeAmount')->nullable();
             $table->integer('ppnAmount')->nullable();
             $table->integer('pphAmount')->nullable();
+            $table->decimal('pphRate', 8, 4)->nullable();
+            $table->integer('pphBaseAmount')->nullable();
             $table->string('pphBaseType')->nullable();
             $table->string('customerCode')->nullable();
             $table->integer('status')->nullable();
@@ -742,6 +744,7 @@ class OrderDetailReportTest extends TestCase
             $table->string('code');
             $table->string('orderCode');
             $table->float('pph')->nullable();
+            $table->decimal('pph_percent', 5, 2)->nullable();
             $table->float('total')->nullable();
             $table->integer('status')->nullable();
             $table->timestamps();
@@ -871,6 +874,8 @@ class OrderDetailReportTest extends TestCase
             'code' => 'INV-01',
             'invoiceNumber' => 'INV/2026/001',
             'pphAmount' => 45_000,
+            'pphRate' => 1,
+            'pphBaseAmount' => 4_500_000,
             'pphBaseType' => 'subtotal',
         ]);
         InvoiceDetail::create(['code' => 'INVD-1', 'invoiceCode' => $invoice->code, 'orderCode' => $orderSame->code]);
@@ -905,6 +910,7 @@ class OrderDetailReportTest extends TestCase
             'code' => 'OP-CROSS',
             'orderCode' => $orderCross->code,
             'pph' => 32_000,
+            'pph_percent' => 2,
             'total' => 1_968_000,
             'status' => 1,
         ]);
