@@ -56,8 +56,6 @@ class CompleteReportsTest extends TestCase
         ];
 
         $expectedTaxCodes = [
-            'TAX_DEDUCTION',
-            'VENDOR_TAX_DEDUCTION',
             'FACTORY_TAX_REPORT',
             'VENDOR_TAX_REPORT',
         ];
@@ -87,6 +85,14 @@ class CompleteReportsTest extends TestCase
             ->all();
 
         $this->assertEqualsCanonicalizing($expectedTaxCodes, $registeredTaxes);
+
+        $taxNames = DB::table('menu')
+            ->whereIn('code', $expectedTaxCodes)
+            ->pluck('nama', 'code')
+            ->all();
+
+        $this->assertSame('Potongan Pajak', $taxNames['FACTORY_TAX_REPORT'] ?? null);
+        $this->assertSame('Potongan Pajak Vendor', $taxNames['VENDOR_TAX_REPORT'] ?? null);
 
         $taxStillUnderReport = DB::table('menu')
             ->where('parentCode', 'REPORT')
@@ -303,6 +309,119 @@ class CompleteReportsTest extends TestCase
         $this->assertNotNull($row);
         $this->assertEqualsWithDelta($expectedDppLain, (float) $row->dppLain, 0.01);
         $this->assertEqualsWithDelta($expectedPpn, (float) $row->ppn, 0.01);
+    }
+
+    public function test_factory_tax_deduction_covers_multiple_invoices_with_pdf_upload(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake();
+
+        $invoices = Invoice::query()
+            ->whereNull('deleted_at')
+            ->whereNotNull('customerCode')
+            ->orderByDesc('invoiceDate')
+            ->get()
+            ->groupBy('customerCode')
+            ->first(fn ($group) => $group->count() >= 2)
+            ->take(2)
+            ->values();
+
+        $this->assertCount(2, $invoices);
+        [$first, $second] = [$invoices[0], $invoices[1]];
+
+        $pdf = \Illuminate\Http\UploadedFile::fake()->create('bukti-potong.pdf', 120, 'application/pdf');
+
+        $this->actingAs($this->admin)
+            ->post(route('report.factory-tax.save-tax-deduction', ['id' => $first->id]), [
+                'withholding_tax_number' => 'BPP-MULTI-001',
+                'withholding_tax_date' => '2026-12-01',
+                'tax_invoice_number' => '010.009-26.99999999',
+                'invoiceCodes' => [$first->code, $second->code],
+                'pph_amounts' => [$first->code => '1.000.000', $second->code => '500.000'],
+                'file' => $pdf,
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', 'success');
+
+        $deduction = \App\Models\Finance\TaxDeduction::query()
+            ->where('withholding_tax_number', 'BPP-MULTI-001')
+            ->firstOrFail();
+
+        $this->assertSame(1500000, (int) $deduction->withholding_tax_amount);
+        $this->assertNotNull($deduction->file_name);
+        \Illuminate\Support\Facades\Storage::assertExists('public/tax-deduction/'.$deduction->file_name);
+        $this->assertSame(2, $deduction->details()->count());
+        $this->assertSame(1000000, (int) $deduction->details()->where('invoiceCode', $first->code)->value('pph_amount'));
+        $this->assertSame(500000, (int) $deduction->details()->where('invoiceCode', $second->code)->value('pph_amount'));
+
+        $this->assertSame('BPP-MULTI-001', $first->fresh()->withholding_tax_number);
+        $this->assertSame('1000000.00', (string) $first->fresh()->withholding_tax_amount);
+        $this->assertSame('BPP-MULTI-001', $second->fresh()->withholding_tax_number);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('report.factory-tax.tax-deduction-data', ['id' => $first->id]))
+            ->assertOk()
+            ->assertJsonPath('data.deduction.code', $deduction->code)
+            ->assertJsonPath('data.invoice.withholding_tax_number', 'BPP-MULTI-001');
+    }
+
+    public function test_vendor_tax_deduction_covers_multiple_payments_with_pdf_upload(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake();
+
+        $payments = VendorPayment::query()
+            ->join('order', function ($join) {
+                $join->on('order.code', '=', 'vendor_payment.orderCode')
+                    ->whereNull('order.deleted_at');
+            })
+            ->join('fleet', function ($join) {
+                $join->on('fleet.code', '=', 'order.fleetCode')
+                    ->whereNull('fleet.deleted_at');
+            })
+            ->whereNull('vendor_payment.deleted_at')
+            ->select(['vendor_payment.*', 'fleet.fleetCompanyCode as fc_code'])
+            ->get()
+            ->groupBy('fc_code')
+            ->first(fn ($group) => $group->count() >= 2)
+            ->take(2)
+            ->values();
+
+        $this->assertCount(2, $payments);
+        [$first, $second] = [$payments[0], $payments[1]];
+
+        $pdf = \Illuminate\Http\UploadedFile::fake()->create('bukti-potong-vendor.pdf', 120, 'application/pdf');
+
+        $this->actingAs($this->admin)
+            ->post(route('report.vendor-tax.save-tax-deduction', ['id' => $first->id]), [
+                'withholding_tax_number' => 'BPV-MULTI-001',
+                'withholding_tax_date' => '2026-12-01',
+                'tax_invoice_number' => '010.010-26.88888888',
+                'paymentIds' => [$first->id, $second->id],
+                'pph_amounts' => [$first->id => '300.000', $second->id => '200.000'],
+                'file' => $pdf,
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', 'success');
+
+        $deduction = \App\Models\Finance\VendorTaxDeduction::query()
+            ->where('withholding_tax_number', 'BPV-MULTI-001')
+            ->firstOrFail();
+
+        $this->assertSame(500000, (int) $deduction->withholding_tax_amount);
+        $this->assertNotNull($deduction->file_name);
+        \Illuminate\Support\Facades\Storage::assertExists('public/vendor-tax-deduction/'.$deduction->file_name);
+        $this->assertSame(2, $deduction->details()->count());
+        $this->assertSame(300000, (int) $deduction->details()->where('vendorPaymentId', $first->id)->value('pph_amount'));
+        $this->assertSame(200000, (int) $deduction->details()->where('vendorPaymentId', $second->id)->value('pph_amount'));
+
+        $this->assertSame('BPV-MULTI-001', $first->fresh()->withholding_tax_number);
+        $this->assertSame('300000.00', (string) $first->fresh()->withholding_tax_amount);
+        $this->assertSame('BPV-MULTI-001', $second->fresh()->withholding_tax_number);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('report.vendor-tax.tax-deduction-data', ['id' => $first->id]))
+            ->assertOk()
+            ->assertJsonPath('data.deduction.code', $deduction->code)
+            ->assertJsonPath('data.payment.withholding_tax_number', 'BPV-MULTI-001');
     }
 
     public function test_vendor_tax_input_and_npwp_sim_fields(): void

@@ -150,7 +150,8 @@
     <script>
         $(document).ready(function() {
             const filter = initMaintenanceReportFilter(['customerCode', 'taxStatus', 'startDate', 'endDate']);
-            const updateUrlTemplate = "{{ route('report.factory-tax.update-tax', ['id' => '__ID__']) }}";
+            const updateUrlTemplate = "{{ route('report.factory-tax.save-tax-deduction', ['id' => '__ID__']) }}";
+            const dataUrlTemplate = "{{ route('report.factory-tax.tax-deduction-data', ['id' => '__ID__']) }}";
             const modalEl = document.getElementById('factoryTaxModal');
             const taxModal = new bootstrap.Modal(modalEl);
 
@@ -211,24 +212,67 @@
                 reloadWithFilters();
             });
 
+            function formatRupiah(n) {
+                return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+            }
+
+            function recalcTaxTotal() {
+                let total = 0;
+                $('#factoryTaxInvoiceList .tax-invoice-check:checked').each(function() {
+                    const val = $(this).closest('tr').find('.tax-pph-amount').val() || '';
+                    total += parseInt(String(val).replace(/\D/g, ''), 10) || 0;
+                });
+                $('#factoryTaxTotal').text(formatRupiah(total));
+            }
+
             $('#dt-factory-tax').on('click', '.btn-input-tax', function() {
                 const btn = $(this);
+                const id = btn.data('id');
                 $('#factoryTaxAlert').addClass('d-none').text('');
-                $('#factoryTaxInvoiceId').val(btn.data('id'));
-                $('#factoryTaxModalSubtitle').text(btn.data('invoice') + ' • ' + btn.data('customer') + ' (' + btn.data('dpp') + ')');
-                $('#tax_invoice_number').val(btn.data('tax-invoice') || '');
-                $('#withholding_tax_number').val(btn.data('withholding-number') || '');
-                $('#withholding_tax_amount').val(btn.data('withholding-amount') || '');
-
-                const dt = btn.data('withholding-date') || '';
-                if (dt) {
-                    withholdingDatePicker.setDate(dt, true, 'Y-m-d');
-                } else {
-                    withholdingDatePicker.clear();
-                }
-
+                $('#factoryTaxInvoiceId').val(id);
+                $('#factoryTaxModalSubtitle').text(btn.data('invoice') + ' \u2022 ' + btn.data('customer'));
+                $('#factoryTaxInvoiceList').html('<tr><td colspan="5" class="text-center text-muted py-3">Memuat invoice...</td></tr>');
+                $('#factoryTaxCurrentFile').text('');
+                $('#factoryTaxFile').val('');
                 taxModal.show();
+
+                $.get(dataUrlTemplate.replace('__ID__', id), function(res) {
+                    const d = res.data;
+                    $('#tax_invoice_number').val(d.invoice.tax_invoice_number || '');
+                    $('#withholding_tax_number').val(d.invoice.withholding_tax_number || '');
+                    if (d.invoice.withholding_tax_date) {
+                        withholdingDatePicker.setDate(d.invoice.withholding_tax_date, true, 'Y-m-d');
+                    } else {
+                        withholdingDatePicker.clear();
+                    }
+                    if (d.deduction && d.deduction.file_url) {
+                        $('#factoryTaxCurrentFile').html('File saat ini: <a href="' + d.deduction.file_url + '" target="_blank">' + d.deduction.file_name + '</a> (upload baru untuk mengganti)');
+                    }
+
+                    let rows = '';
+                    d.invoices.forEach(function(inv) {
+                        const checked = inv.selected ? 'checked' : '';
+                        const disabled = inv.linkedOther ? 'disabled' : '';
+                        const amount = inv.selectedAmount !== null ? inv.selectedAmount : inv.pphAmount;
+                        const amountFmt = amount ? Number(amount).toLocaleString('id-ID') : '';
+                        const note = inv.linkedOther ? ' <span class="badge bg-secondary-subtle text-secondary">bukti potong lain</span>' : '';
+                        rows += '<tr>'
+                            + '<td><input type="checkbox" class="form-check-input tax-invoice-check" value="' + inv.code + '" ' + checked + ' ' + disabled + '></td>'
+                            + '<td>' + inv.invoiceNumber + note + '</td>'
+                            + '<td>' + inv.invoiceDate + '</td>'
+                            + '<td class="text-end">' + formatRupiah(inv.dpp) + '</td>'
+                            + '<td><div class="input-group input-group-sm"><span class="input-group-text">Rp</span>'
+                            + '<input type="text" inputmode="numeric" class="form-control rupiah-input text-end font-monospace tax-pph-amount" data-code="' + inv.code + '" value="' + amountFmt + '" ' + disabled + '></div></td>'
+                            + '</tr>';
+                    });
+                    $('#factoryTaxInvoiceList').html(rows || '<tr><td colspan="5" class="text-center text-muted py-3">Tidak ada invoice.</td></tr>');
+                    recalcTaxTotal();
+                }).fail(function() {
+                    $('#factoryTaxInvoiceList').html('<tr><td colspan="5" class="text-center text-danger py-3">Gagal memuat daftar invoice.</td></tr>');
+                });
             });
+
+            $('#factoryTaxInvoiceList').on('change input', '.tax-invoice-check, .tax-pph-amount', recalcTaxTotal);
 
             $('#factoryTaxForm').on('submit', function(e) {
                 e.preventDefault();
@@ -236,21 +280,38 @@
                 const btn = $('#btnSaveFactoryTax');
                 const alertBox = $('#factoryTaxAlert');
 
+                const checked = $('#factoryTaxInvoiceList .tax-invoice-check:checked');
+                if (checked.length === 0) {
+                    alertBox.removeClass('d-none').text('Pilih minimal satu invoice.');
+                    return;
+                }
+
                 alertBox.addClass('d-none').text('');
                 btn.prop('disabled', true);
+
+                const formData = new FormData(this);
+                checked.each(function() {
+                    formData.append('invoiceCodes[]', $(this).val());
+                });
+                $('#factoryTaxInvoiceList .tax-pph-amount').each(function() {
+                    formData.append('pph_amounts[' + $(this).data('code') + ']', $(this).val());
+                });
 
                 $.ajax({
                     url: updateUrlTemplate.replace('__ID__', id),
                     method: 'POST',
-                    data: $(this).serialize(),
+                    data: formData,
+                    processData: false,
+                    contentType: false,
                     success: function(res) {
                         taxModal.hide();
-                        $('#factoryTaxPageAlertText').text(res.message || 'Data pajak pabrik berhasil disimpan.');
+                        $('#factoryTaxPageAlertText').text(res.message || 'Bukti potong PPh berhasil disimpan.');
                         $('#factoryTaxPageAlert').removeClass('d-none').addClass('show');
                         table.ajax.reload(null, false);
                     },
                     error: function(xhr) {
-                        const msg = xhr.responseJSON?.message || 'Gagal menyimpan data pajak pabrik.';
+                        const errors = xhr.responseJSON?.errors;
+                        const msg = errors ? Object.values(errors).flat().join(' ') : (xhr.responseJSON?.message || 'Gagal menyimpan bukti potong.');
                         alertBox.removeClass('d-none').text(msg);
                     },
                     complete: function() {

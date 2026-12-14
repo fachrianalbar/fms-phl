@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Report;
 
 use App\Exports\VendorTaxReportExport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Report\SaveVendorTaxDeductionRequest;
 use App\Http\Requests\Report\UpdateVendorTaxRequest;
+use App\Models\Finance\VendorTaxDeduction;
+use App\Models\Finance\VendorTaxDeductionDetail;
+use App\Services\Finance\VendorTaxDeductionService;
 use App\Models\Finance\VendorPayment;
 use App\Models\Master\FleetCompany;
 use Carbon\Carbon;
@@ -25,7 +29,7 @@ class VendorTaxController extends Controller
 
     public const OA_EXPR = 'CASE WHEN COALESCE(order.vendorPriceSingle, 0) > 0 THEN order.vendorPriceSingle ELSE COALESCE(order.personalVendorPriceSingle, 0) END';
 
-    protected string $title = 'Laporan Pajak Vendor';
+    protected string $title = 'Potongan Pajak Vendor';
 
     protected string $view = 'report.vendor-tax.';
 
@@ -60,6 +64,11 @@ class VendorTaxController extends Controller
                     ? Carbon::parse($row->withholding_tax_date)->format('Y-m-d')
                     : '';
 
+                $pdfButton = '';
+                if (! empty($row->tax_deduction_id) && ! empty($row->tax_file_name)) {
+                    $pdfButton = '<a href="'.e(route('report.vendor-tax-deduction.file', $row->tax_deduction_id)).'" target="_blank" class="btn btn-icon btn-sm bg-danger-subtle text-danger ms-1" data-bs-toggle="tooltip" title="Lihat PDF Bukti Potong"><i class="mdi mdi-file-pdf-box fs-14"></i></a>';
+                }
+
                 return '<button type="button" class="btn btn-icon btn-sm '.$btnClass.' btn-input-tax"'
                     .' data-id="'.e($row->id).'"'
                     .' data-nota="'.e($row->notaNumber).'"'
@@ -71,7 +80,7 @@ class VendorTaxController extends Controller
                     .' data-withholding-date="'.e($taxDate).'"'
                     .' data-bs-toggle="tooltip" title="'.$title.'">'
                     .'<i class="mdi mdi-file-document-edit-outline fs-14"></i>'
-                    .'</button>';
+                    .'</button>'.$pdfButton;
             })
             ->editColumn('notaDate', fn ($row) => $row->notaDate ? Carbon::parse($row->notaDate)->format('d-m-Y') : '-')
             ->editColumn('npwp', fn ($row) => $row->npwp ?: '-')
@@ -141,6 +150,196 @@ class VendorTaxController extends Controller
                 'withholding_tax_amount' => $vendorPayment->withholding_tax_amount,
                 'withholding_tax_date' => $vendorPayment->withholding_tax_date?->format('Y-m-d'),
             ],
+        ]);
+    }
+
+    /**
+     * Kode perusahaan armada (vendor) dari satu pembayaran vendor.
+     */
+    private function fleetCompanyCodeFor(VendorPayment $payment): ?string
+    {
+        return DB::table('vendor_payment')
+            ->join('order', function (JoinClause $join) {
+                $join->on('order.code', '=', 'vendor_payment.orderCode')
+                    ->whereNull('order.deleted_at');
+            })
+            ->join('fleet', function (JoinClause $join) {
+                $join->on('fleet.code', '=', 'order.fleetCode')
+                    ->whereNull('fleet.deleted_at');
+            })
+            ->where('vendor_payment.id', $payment->id)
+            ->value('fleet.fleetCompanyCode');
+    }
+
+    /**
+     * Data untuk modal bukti potong vendor: pembayaran terklik, bukti potong terkait
+     * (bila ada), dan daftar pembayaran vendor yang sama untuk dipilih beberapa sekaligus.
+     */
+    public function taxDeductionData(string $id): JsonResponse
+    {
+        $payment = VendorPayment::query()->where('id', $id)->whereNull('deleted_at')->firstOrFail();
+        $fleetCompanyCode = $this->fleetCompanyCodeFor($payment);
+
+        $detail = VendorTaxDeductionDetail::query()
+            ->where('vendorPaymentId', $payment->id)
+            ->whereNull('deleted_at')
+            ->first();
+        $deduction = $detail ? VendorTaxDeduction::query()->where('code', $detail->vendorTaxDeductionCode)->first() : null;
+
+        $selectedAmounts = $deduction
+            ? $deduction->details()->pluck('pph_amount', 'vendorPaymentId')
+            : collect();
+
+        $linkedOther = VendorTaxDeductionDetail::query()
+            ->when($deduction, fn ($q) => $q->where('vendorTaxDeductionCode', '!=', $deduction->code))
+            ->pluck('vendorPaymentId')
+            ->flip();
+
+        $payments = VendorPayment::query()
+            ->join('order', function (JoinClause $join) {
+                $join->on('order.code', '=', 'vendor_payment.orderCode')
+                    ->whereNull('order.deleted_at');
+            })
+            ->join('fleet', function (JoinClause $join) {
+                $join->on('fleet.code', '=', 'order.fleetCode')
+                    ->whereNull('fleet.deleted_at');
+            })
+            ->where('fleet.fleetCompanyCode', $fleetCompanyCode)
+            ->whereNull('vendor_payment.deleted_at')
+            ->select([
+                'vendor_payment.id',
+                DB::raw(self::NOTA_NUMBER_EXPR.' as notaNumber'),
+                DB::raw(self::NOTA_DATE_EXPR.' as notaDate'),
+                DB::raw('COALESCE(vendor_payment.amount, 0) as dpp'),
+                'vendor_payment.pph_amount',
+            ])
+            ->orderByDesc('notaDate')
+            ->get()
+            ->map(fn ($vp) => [
+                'id' => $vp->id,
+                'notaNumber' => $vp->notaNumber ?: $vp->id,
+                'notaDate' => $vp->notaDate ? Carbon::parse($vp->notaDate)->format('d-m-Y') : '-',
+                'dpp' => (float) $vp->dpp,
+                'pphAmount' => (float) ($vp->pph_amount ?? 0),
+                'selected' => $selectedAmounts->has($vp->id) || $vp->id === $payment->id,
+                'selectedAmount' => $selectedAmounts->has($vp->id) ? (float) $selectedAmounts->get($vp->id) : null,
+                'linkedOther' => $linkedOther->has($vp->id),
+            ])
+            ->values();
+
+        return response()->json([
+            'data' => [
+                'payment' => [
+                    'id' => $payment->id,
+                    'notaNumber' => $payment->nota_number ?: $payment->code,
+                    'tax_invoice_number' => $payment->tax_invoice_number,
+                    'withholding_tax_number' => $deduction?->withholding_tax_number ?? $payment->withholding_tax_number,
+                    'withholding_tax_date' => $deduction?->withholding_tax_date
+                        ? Carbon::parse($deduction->withholding_tax_date)->format('Y-m-d')
+                        : ($payment->withholding_tax_date ? Carbon::parse($payment->withholding_tax_date)->format('Y-m-d') : null),
+                ],
+                'deduction' => $deduction ? [
+                    'code' => $deduction->code,
+                    'file_name' => $deduction->file_name,
+                    'file_url' => $deduction->file_name ? route('report.vendor-tax-deduction.file', $deduction->id) : null,
+                ] : null,
+                'payments' => $payments,
+            ],
+        ]);
+    }
+
+    /**
+     * Simpan bukti potong PPh vendor (satu bukti potong bisa mencakup beberapa
+     * pembayaran) beserta upload PDF-nya, lalu sinkronkan kolom bukti potong
+     * di tiap pembayaran.
+     */
+    public function saveTaxDeduction(SaveVendorTaxDeductionRequest $request, string $id, VendorTaxDeductionService $service): JsonResponse
+    {
+        $payment = VendorPayment::query()->where('id', $id)->whereNull('deleted_at')->firstOrFail();
+        $data = $request->validated();
+        $fleetCompanyCode = $this->fleetCompanyCodeFor($payment);
+
+        if (! $fleetCompanyCode) {
+            return response()->json(['message' => 'Vendor pembayaran ini tidak ditemukan.'], 422);
+        }
+
+        $paymentIds = array_values(array_unique($data['paymentIds']));
+        $validIds = VendorPayment::query()
+            ->join('order', function (JoinClause $join) {
+                $join->on('order.code', '=', 'vendor_payment.orderCode')
+                    ->whereNull('order.deleted_at');
+            })
+            ->join('fleet', function (JoinClause $join) {
+                $join->on('fleet.code', '=', 'order.fleetCode')
+                    ->whereNull('fleet.deleted_at');
+            })
+            ->where('fleet.fleetCompanyCode', $fleetCompanyCode)
+            ->whereIn('vendor_payment.id', $paymentIds)
+            ->pluck('vendor_payment.id')
+            ->all();
+        if (count($validIds) !== count($paymentIds)) {
+            return response()->json(['message' => 'Ada pembayaran yang bukan milik vendor ini.'], 422);
+        }
+
+        $amounts = [];
+        $total = 0;
+        foreach ($paymentIds as $paymentId) {
+            $raw = $data['pph_amounts'][$paymentId] ?? null;
+            $digits = $raw === null ? '' : preg_replace('/\D/', '', (string) $raw);
+            $amount = $digits === '' ? 0 : (int) $digits;
+            $amounts[$paymentId] = $amount;
+            $total += $amount;
+        }
+
+        $detail = VendorTaxDeductionDetail::query()
+            ->where('vendorPaymentId', $payment->id)
+            ->whereNull('deleted_at')
+            ->first();
+        $deduction = $detail ? VendorTaxDeduction::query()->where('code', $detail->vendorTaxDeductionCode)->first() : null;
+        $previousIds = $deduction ? $deduction->details()->pluck('vendorPaymentId')->all() : [];
+        $previousNumber = $deduction?->withholding_tax_number;
+
+        $payload = [
+            'fleetCompanyCode' => $fleetCompanyCode,
+            'withholding_tax_number' => $data['withholding_tax_number'],
+            'withholding_tax_amount' => $total,
+            'withholding_tax_date' => $data['withholding_tax_date'],
+            'description' => null,
+            'notaCodes' => $paymentIds,
+            'pph_amounts' => $amounts,
+        ];
+
+        $deduction = $deduction
+            ? $service->update($deduction, $payload, $request->file('file'))
+            : $service->store($payload, $request->file('file'));
+
+        foreach ($paymentIds as $paymentId) {
+            VendorPayment::query()->where('id', $paymentId)->update([
+                'withholding_tax_number' => $data['withholding_tax_number'],
+                'withholding_tax_amount' => $amounts[$paymentId],
+                'withholding_tax_date' => $data['withholding_tax_date'],
+            ]);
+        }
+
+        foreach (array_diff($previousIds, $paymentIds) as $removedId) {
+            VendorPayment::query()
+                ->where('id', $removedId)
+                ->when($previousNumber, fn ($q) => $q->where('withholding_tax_number', $previousNumber))
+                ->update([
+                    'withholding_tax_number' => null,
+                    'withholding_tax_amount' => null,
+                    'withholding_tax_date' => null,
+                ]);
+        }
+
+        if (array_key_exists('tax_invoice_number', $data)) {
+            $payment->update(['tax_invoice_number' => $data['tax_invoice_number'] ?: null]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Bukti potong PPh vendor berhasil disimpan untuk '.count($paymentIds).' pembayaran.',
+            'data' => ['code' => $deduction->code, 'file_name' => $deduction->file_name],
         ]);
     }
 
@@ -214,6 +413,8 @@ class VendorTaxController extends Controller
                 DB::raw('MAX(vtd.withholding_tax_number) as withholding_tax_number'),
                 DB::raw('COALESCE(MAX(vtdd.pph_amount), MAX(vtd.withholding_tax_amount)) as withholding_tax_amount'),
                 DB::raw('MAX(vtd.withholding_tax_date) as withholding_tax_date'),
+                DB::raw('MAX(vtd.id) as tax_deduction_id'),
+                DB::raw('MAX(vtd.file_name) as tax_file_name'),
             ]);
 
         $query = VendorPayment::query()
@@ -234,6 +435,8 @@ class VendorTaxController extends Controller
                 DB::raw('COALESCE(vp_tax.withholding_tax_number, vendor_payment.withholding_tax_number) as withholding_tax_number'),
                 DB::raw('COALESCE(vp_tax.withholding_tax_amount, vendor_payment.withholding_tax_amount) as withholding_tax_amount'),
                 DB::raw('COALESCE(vp_tax.withholding_tax_date, vendor_payment.withholding_tax_date) as withholding_tax_date'),
+                'vp_tax.tax_deduction_id',
+                'vp_tax.tax_file_name',
             ])
             ->leftJoin('order', function (JoinClause $join) {
                 $join->on('order.code', '=', 'vendor_payment.orderCode')

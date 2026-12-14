@@ -150,7 +150,8 @@
     <script>
         $(document).ready(function() {
             const filter = initMaintenanceReportFilter(['fleetCompanyCode', 'taxStatus', 'startDate', 'endDate']);
-            const updateUrlTemplate = "{{ route('report.vendor-tax.update-tax', ['id' => '__ID__']) }}";
+            const updateUrlTemplate = "{{ route('report.vendor-tax.save-tax-deduction', ['id' => '__ID__']) }}";
+            const dataUrlTemplate = "{{ route('report.vendor-tax.tax-deduction-data', ['id' => '__ID__']) }}";
             const modalEl = document.getElementById('vendorTaxModal');
             const taxModal = new bootstrap.Modal(modalEl);
 
@@ -209,24 +210,67 @@
                 reloadWithFilters();
             });
 
+            function formatRupiah(n) {
+                return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+            }
+
+            function recalcTaxTotal() {
+                let total = 0;
+                $('#vendorTaxPaymentList .tax-payment-check:checked').each(function() {
+                    const val = $(this).closest('tr').find('.tax-pph-amount').val() || '';
+                    total += parseInt(String(val).replace(/\D/g, ''), 10) || 0;
+                });
+                $('#vendorTaxTotal').text(formatRupiah(total));
+            }
+
             $('#dt-vendor-tax').on('click', '.btn-input-tax', function() {
                 const btn = $(this);
+                const id = btn.data('id');
                 $('#vendorTaxAlert').addClass('d-none').text('');
-                $('#vendorTaxPaymentId').val(btn.data('id'));
-                $('#vendorTaxModalSubtitle').text(btn.data('nota') + ' • ' + btn.data('vendor') + ' (' + btn.data('dpp') + ')');
-                $('#tax_invoice_number').val(btn.data('tax-invoice') || '');
-                $('#withholding_tax_number').val(btn.data('withholding-number') || '');
-                $('#withholding_tax_amount').val(btn.data('withholding-amount') || '');
-
-                const dt = btn.data('withholding-date') || '';
-                if (dt) {
-                    withholdingDatePicker.setDate(dt, true, 'Y-m-d');
-                } else {
-                    withholdingDatePicker.clear();
-                }
-
+                $('#vendorTaxPaymentId').val(id);
+                $('#vendorTaxModalSubtitle').text(btn.data('nota') + ' \u2022 ' + btn.data('vendor'));
+                $('#vendorTaxPaymentList').html('<tr><td colspan="5" class="text-center text-muted py-3">Memuat pembayaran...</td></tr>');
+                $('#vendorTaxCurrentFile').text('');
+                $('#vendorTaxFile').val('');
                 taxModal.show();
+
+                $.get(dataUrlTemplate.replace('__ID__', id), function(res) {
+                    const d = res.data;
+                    $('#tax_invoice_number').val(d.payment.tax_invoice_number || '');
+                    $('#withholding_tax_number').val(d.payment.withholding_tax_number || '');
+                    if (d.payment.withholding_tax_date) {
+                        withholdingDatePicker.setDate(d.payment.withholding_tax_date, true, 'Y-m-d');
+                    } else {
+                        withholdingDatePicker.clear();
+                    }
+                    if (d.deduction && d.deduction.file_url) {
+                        $('#vendorTaxCurrentFile').html('File saat ini: <a href="' + d.deduction.file_url + '" target="_blank">' + d.deduction.file_name + '</a> (upload baru untuk mengganti)');
+                    }
+
+                    let rows = '';
+                    d.payments.forEach(function(vp) {
+                        const checked = vp.selected ? 'checked' : '';
+                        const disabled = vp.linkedOther ? 'disabled' : '';
+                        const amount = vp.selectedAmount !== null ? vp.selectedAmount : vp.pphAmount;
+                        const amountFmt = amount ? Number(amount).toLocaleString('id-ID') : '';
+                        const note = vp.linkedOther ? ' <span class="badge bg-secondary-subtle text-secondary">bukti potong lain</span>' : '';
+                        rows += '<tr>'
+                            + '<td><input type="checkbox" class="form-check-input tax-payment-check" value="' + vp.id + '" ' + checked + ' ' + disabled + '></td>'
+                            + '<td>' + vp.notaNumber + note + '</td>'
+                            + '<td>' + vp.notaDate + '</td>'
+                            + '<td class="text-end">' + formatRupiah(vp.dpp) + '</td>'
+                            + '<td><div class="input-group input-group-sm"><span class="input-group-text">Rp</span>'
+                            + '<input type="text" inputmode="numeric" class="form-control rupiah-input text-end font-monospace tax-pph-amount" data-id="' + vp.id + '" value="' + amountFmt + '" ' + disabled + '></div></td>'
+                            + '</tr>';
+                    });
+                    $('#vendorTaxPaymentList').html(rows || '<tr><td colspan="5" class="text-center text-muted py-3">Tidak ada pembayaran.</td></tr>');
+                    recalcTaxTotal();
+                }).fail(function() {
+                    $('#vendorTaxPaymentList').html('<tr><td colspan="5" class="text-center text-danger py-3">Gagal memuat daftar pembayaran.</td></tr>');
+                });
             });
+
+            $('#vendorTaxPaymentList').on('change input', '.tax-payment-check, .tax-pph-amount', recalcTaxTotal);
 
             $('#vendorTaxForm').on('submit', function(e) {
                 e.preventDefault();
@@ -234,21 +278,38 @@
                 const btn = $('#btnSaveVendorTax');
                 const alertBox = $('#vendorTaxAlert');
 
+                const checked = $('#vendorTaxPaymentList .tax-payment-check:checked');
+                if (checked.length === 0) {
+                    alertBox.removeClass('d-none').text('Pilih minimal satu pembayaran vendor.');
+                    return;
+                }
+
                 alertBox.addClass('d-none').text('');
                 btn.prop('disabled', true);
+
+                const formData = new FormData(this);
+                checked.each(function() {
+                    formData.append('paymentIds[]', $(this).val());
+                });
+                $('#vendorTaxPaymentList .tax-pph-amount').each(function() {
+                    formData.append('pph_amounts[' + $(this).data('id') + ']', $(this).val());
+                });
 
                 $.ajax({
                     url: updateUrlTemplate.replace('__ID__', id),
                     method: 'POST',
-                    data: $(this).serialize(),
+                    data: formData,
+                    processData: false,
+                    contentType: false,
                     success: function(res) {
                         taxModal.hide();
-                        $('#vendorTaxPageAlertText').text(res.message || 'Data pajak vendor berhasil disimpan.');
+                        $('#vendorTaxPageAlertText').text(res.message || 'Bukti potong PPh vendor berhasil disimpan.');
                         $('#vendorTaxPageAlert').removeClass('d-none').addClass('show');
                         table.ajax.reload(null, false);
                     },
                     error: function(xhr) {
-                        const msg = xhr.responseJSON?.message || 'Gagal menyimpan data pajak vendor.';
+                        const errors = xhr.responseJSON?.errors;
+                        const msg = errors ? Object.values(errors).flat().join(' ') : (xhr.responseJSON?.message || 'Gagal menyimpan bukti potong vendor.');
                         alertBox.removeClass('d-none').text(msg);
                     },
                     complete: function() {

@@ -95,11 +95,15 @@ Route::prefix('report')->name('report.')->group(function () {
 
     Route::get('factory-tax', [FactoryTaxController::class, 'index'])->name('factory-tax.index');
     Route::post('factory-tax/{id}/tax-info', [FactoryTaxController::class, 'updateTaxInfo'])->name('factory-tax.update-tax');
+    Route::get('factory-tax/{id}/tax-deduction-data', [FactoryTaxController::class, 'taxDeductionData'])->name('factory-tax.tax-deduction-data');
+    Route::post('factory-tax/{id}/tax-deduction', [FactoryTaxController::class, 'saveTaxDeduction'])->name('factory-tax.save-tax-deduction');
     Route::get('excel-factory-tax', [FactoryTaxController::class, 'exportExcel'])->name('factory-tax.excel');
     Route::get('pdf-factory-tax', [FactoryTaxController::class, 'exportPdf'])->name('factory-tax.pdf');
 
     Route::get('vendor-tax', [VendorTaxController::class, 'index'])->name('vendor-tax.index');
     Route::post('vendor-tax/{id}/tax-info', [VendorTaxController::class, 'updateTaxInfo'])->name('vendor-tax.update-tax');
+    Route::get('vendor-tax/{id}/tax-deduction-data', [VendorTaxController::class, 'taxDeductionData'])->name('vendor-tax.tax-deduction-data');
+    Route::post('vendor-tax/{id}/tax-deduction', [VendorTaxController::class, 'saveTaxDeduction'])->name('vendor-tax.save-tax-deduction');
     Route::get('excel-vendor-tax', [VendorTaxController::class, 'exportExcel'])->name('vendor-tax.excel');
     Route::get('pdf-vendor-tax', [VendorTaxController::class, 'exportPdf'])->name('vendor-tax.pdf');
 

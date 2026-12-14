@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Report;
 
 use App\Exports\FactoryTaxReportExport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Report\SaveFactoryTaxDeductionRequest;
 use App\Http\Requests\Report\UpdateFactoryTaxRequest;
+use App\Models\Finance\TaxDeduction;
+use App\Models\Finance\TaxDeductionDetail;
+use App\Services\Finance\TaxDeductionService;
 use App\Models\Finance\Invoice;
 use App\Models\Master\Customer;
 use Carbon\Carbon;
@@ -27,7 +31,7 @@ class FactoryTaxController extends Controller
 
     public const PPN_EXPR = 'ROUND(ROUND(('.self::DPP_EXPR.') * 11 / 12, 2) * 0.12, 2)';
 
-    protected string $title = 'Laporan Pajak Pabrik';
+    protected string $title = 'Potongan Pajak';
 
     protected string $view = 'report.factory-tax.';
 
@@ -62,6 +66,11 @@ class FactoryTaxController extends Controller
                     ? Carbon::parse($row->withholding_tax_date)->format('Y-m-d')
                     : '';
 
+                $pdfButton = '';
+                if (! empty($row->tax_deduction_id) && ! empty($row->tax_file_name)) {
+                    $pdfButton = '<a href="'.e(route('report.tax-deduction.file', $row->tax_deduction_id)).'" target="_blank" class="btn btn-icon btn-sm bg-danger-subtle text-danger ms-1" data-bs-toggle="tooltip" title="Lihat PDF Bukti Potong"><i class="mdi mdi-file-pdf-box fs-14"></i></a>';
+                }
+
                 return '<button type="button" class="btn btn-icon btn-sm '.$btnClass.' btn-input-tax"'
                     .' data-id="'.e($row->id).'"'
                     .' data-invoice="'.e($row->invoiceNumber ?: $row->code).'"'
@@ -73,7 +82,7 @@ class FactoryTaxController extends Controller
                     .' data-withholding-date="'.e($taxDate).'"'
                     .' data-bs-toggle="tooltip" title="'.$title.'">'
                     .'<i class="mdi mdi-file-document-edit-outline fs-14"></i>'
-                    .'</button>';
+                    .'</button>'.$pdfButton;
             })
             ->editColumn('invoiceDate', fn ($row) => $row->invoiceDate ? Carbon::parse($row->invoiceDate)->format('d-m-Y') : '-')
             ->editColumn('npwp', fn ($row) => $row->npwp ?: '-')
@@ -154,6 +163,150 @@ class FactoryTaxController extends Controller
                 'withholding_tax_amount' => $invoice->withholding_tax_amount,
                 'withholding_tax_date' => $invoice->withholding_tax_date?->format('Y-m-d'),
             ],
+        ]);
+    }
+
+    /**
+     * Data untuk modal bukti potong: invoice terklik, bukti potong terkait (bila ada),
+     * dan daftar invoice customer yang sama untuk dipilih beberapa sekaligus.
+     */
+    public function taxDeductionData(string $id): JsonResponse
+    {
+        $invoice = Invoice::query()->where('id', $id)->whereNull('deleted_at')->firstOrFail();
+
+        $detail = TaxDeductionDetail::query()
+            ->where('invoiceCode', $invoice->code)
+            ->whereNull('deleted_at')
+            ->first();
+        $deduction = $detail ? TaxDeduction::query()->where('code', $detail->taxDeductionCode)->first() : null;
+
+        $selectedAmounts = $deduction
+            ? $deduction->details()->pluck('pph_amount', 'invoiceCode')
+            : collect();
+
+        $linkedOther = TaxDeductionDetail::query()
+            ->when($deduction, fn ($q) => $q->where('taxDeductionCode', '!=', $deduction->code))
+            ->pluck('invoiceCode')
+            ->flip();
+
+        $invoices = Invoice::query()
+            ->where('customerCode', $invoice->customerCode)
+            ->whereNull('deleted_at')
+            ->select(['id', 'code', 'invoiceNumber', 'invoiceDate', 'pphAmount', DB::raw(self::DPP_EXPR.' as dpp')])
+            ->orderByDesc('invoiceDate')
+            ->get()
+            ->map(fn ($inv) => [
+                'code' => $inv->code,
+                'invoiceNumber' => $inv->invoiceNumber ?: $inv->code,
+                'invoiceDate' => $inv->invoiceDate ? Carbon::parse($inv->invoiceDate)->format('d-m-Y') : '-',
+                'dpp' => (float) $inv->dpp,
+                'pphAmount' => (float) ($inv->pphAmount ?? 0),
+                'selected' => $selectedAmounts->has($inv->code) || $inv->code === $invoice->code,
+                'selectedAmount' => $selectedAmounts->has($inv->code) ? (float) $selectedAmounts->get($inv->code) : null,
+                'linkedOther' => $linkedOther->has($inv->code),
+            ])
+            ->values();
+
+        return response()->json([
+            'data' => [
+                'invoice' => [
+                    'id' => $invoice->id,
+                    'code' => $invoice->code,
+                    'invoiceNumber' => $invoice->invoiceNumber ?: $invoice->code,
+                    'tax_invoice_number' => $invoice->tax_invoice_number,
+                    'withholding_tax_number' => $deduction?->withholding_tax_number ?? $invoice->withholding_tax_number,
+                    'withholding_tax_date' => $deduction?->withholding_tax_date
+                        ? Carbon::parse($deduction->withholding_tax_date)->format('Y-m-d')
+                        : ($invoice->withholding_tax_date ? Carbon::parse($invoice->withholding_tax_date)->format('Y-m-d') : null),
+                ],
+                'deduction' => $deduction ? [
+                    'code' => $deduction->code,
+                    'file_name' => $deduction->file_name,
+                    'file_url' => $deduction->file_name ? route('report.tax-deduction.file', $deduction->id) : null,
+                ] : null,
+                'invoices' => $invoices,
+            ],
+        ]);
+    }
+
+    /**
+     * Simpan bukti potong PPh (satu bukti potong bisa mencakup beberapa invoice)
+     * beserta upload PDF-nya, lalu sinkronkan kolom bukti potong di tiap invoice.
+     */
+    public function saveTaxDeduction(SaveFactoryTaxDeductionRequest $request, string $id, TaxDeductionService $service): JsonResponse
+    {
+        $invoice = Invoice::query()->where('id', $id)->whereNull('deleted_at')->firstOrFail();
+        $data = $request->validated();
+
+        $invoiceCodes = array_values(array_unique($data['invoiceCodes']));
+        $validCodes = Invoice::query()
+            ->where('customerCode', $invoice->customerCode)
+            ->whereIn('code', $invoiceCodes)
+            ->pluck('code')
+            ->all();
+        if (count($validCodes) !== count($invoiceCodes)) {
+            return response()->json(['message' => 'Ada invoice yang bukan milik customer ini.'], 422);
+        }
+
+        $amounts = [];
+        $total = 0;
+        foreach ($invoiceCodes as $code) {
+            $raw = $data['pph_amounts'][$code] ?? null;
+            $digits = $raw === null ? '' : preg_replace('/\D/', '', (string) $raw);
+            $amount = $digits === '' ? 0 : (int) $digits;
+            $amounts[$code] = $amount;
+            $total += $amount;
+        }
+
+        $detail = TaxDeductionDetail::query()
+            ->where('invoiceCode', $invoice->code)
+            ->whereNull('deleted_at')
+            ->first();
+        $deduction = $detail ? TaxDeduction::query()->where('code', $detail->taxDeductionCode)->first() : null;
+        $previousCodes = $deduction ? $deduction->details()->pluck('invoiceCode')->all() : [];
+        $previousNumber = $deduction?->withholding_tax_number;
+
+        $payload = [
+            'customerCode' => $invoice->customerCode,
+            'withholding_tax_number' => $data['withholding_tax_number'],
+            'withholding_tax_amount' => $total,
+            'withholding_tax_date' => $data['withholding_tax_date'],
+            'description' => null,
+            'invoiceCodes' => $invoiceCodes,
+            'pph_amounts' => $amounts,
+        ];
+
+        $deduction = $deduction
+            ? $service->update($deduction, $payload, $request->file('file'))
+            : $service->store($payload, $request->file('file'));
+
+        foreach ($invoiceCodes as $code) {
+            Invoice::query()->where('code', $code)->update([
+                'withholding_tax_number' => $data['withholding_tax_number'],
+                'withholding_tax_amount' => $amounts[$code],
+                'withholding_tax_date' => $data['withholding_tax_date'],
+            ]);
+        }
+
+        foreach (array_diff($previousCodes, $invoiceCodes) as $removedCode) {
+            Invoice::query()
+                ->where('code', $removedCode)
+                ->when($previousNumber, fn ($q) => $q->where('withholding_tax_number', $previousNumber))
+                ->update([
+                    'withholding_tax_number' => null,
+                    'withholding_tax_amount' => null,
+                    'withholding_tax_date' => null,
+                ]);
+        }
+
+        if (array_key_exists('tax_invoice_number', $data)) {
+            $invoice->update(['tax_invoice_number' => $data['tax_invoice_number'] ?: null]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Bukti potong PPh berhasil disimpan untuk '.count($invoiceCodes).' invoice.',
+            'data' => ['code' => $deduction->code, 'file_name' => $deduction->file_name],
         ]);
     }
 
@@ -247,6 +400,8 @@ class FactoryTaxController extends Controller
                 DB::raw('MAX(td.withholding_tax_number) as withholding_tax_number'),
                 DB::raw('COALESCE(MAX(tdd.pph_amount), MAX(td.withholding_tax_amount)) as withholding_tax_amount'),
                 DB::raw('MAX(td.withholding_tax_date) as withholding_tax_date'),
+                DB::raw('MAX(td.id) as tax_deduction_id'),
+                DB::raw('MAX(td.file_name) as tax_file_name'),
             ]);
 
         $query = Invoice::query()
@@ -271,6 +426,8 @@ class FactoryTaxController extends Controller
                 DB::raw('COALESCE(inv_tax.withholding_tax_number, invoice.withholding_tax_number) as withholding_tax_number'),
                 DB::raw('COALESCE(inv_tax.withholding_tax_amount, invoice.withholding_tax_amount) as withholding_tax_amount'),
                 DB::raw('COALESCE(inv_tax.withholding_tax_date, invoice.withholding_tax_date) as withholding_tax_date'),
+                'inv_tax.tax_deduction_id',
+                'inv_tax.tax_file_name',
             ])
             ->leftJoin('customer', function (JoinClause $join) {
                 $join->on('customer.code', '=', 'invoice.customerCode')
