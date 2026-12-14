@@ -67,12 +67,18 @@ class SupplierController extends Controller
             'code' => 'required',
             'name' => 'required',
             'payment_term_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'bank_account_number' => ['nullable', 'string', 'max:50'],
+            'bank_account_name' => ['nullable', 'string', 'max:150'],
         ]);
         if ($validator->fails()) {
             return redirect()->route($this->view.'index')->with('fail', $validator->errors()->all()[0]);
         }
 
         $request->merge([
+            'bank_name' => $request->filled('bank_name') ? trim((string) $request->input('bank_name')) : null,
+            'bank_account_number' => $request->filled('bank_account_number') ? trim((string) $request->input('bank_account_number')) : null,
+            'bank_account_name' => $request->filled('bank_account_name') ? trim((string) $request->input('bank_account_name')) : null,
             'payment_term_days' => $request->filled('payment_term_days')
                 ? (int) $request->input('payment_term_days')
                 : 0,
@@ -119,12 +125,18 @@ class SupplierController extends Controller
             'code' => 'required',
             'name' => 'required',
             'payment_term_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'bank_account_number' => ['nullable', 'string', 'max:50'],
+            'bank_account_name' => ['nullable', 'string', 'max:150'],
         ]);
         if ($validator->fails()) {
             return redirect()->route($this->view.'index')->with('fail', $validator->errors()->all()[0]);
         }
 
         $request->merge([
+            'bank_name' => $request->filled('bank_name') ? trim((string) $request->input('bank_name')) : null,
+            'bank_account_number' => $request->filled('bank_account_number') ? trim((string) $request->input('bank_account_number')) : null,
+            'bank_account_name' => $request->filled('bank_account_name') ? trim((string) $request->input('bank_account_name')) : null,
             'payment_term_days' => $request->filled('payment_term_days')
                 ? (int) $request->input('payment_term_days')
                 : 0,
@@ -217,6 +229,9 @@ class SupplierController extends Controller
                         .' data-ppn="'.e($row->ppn ?? '').'"'
                         .' data-pph="'.e($row->pph ?? '').'"'
                         .' data-payment-term-days="'.(int) ($row->payment_term_days ?? 0).'"'
+                        .' data-bank-name="'.e($row->bank_name ?? '').'"'
+                        .' data-bank-account-number="'.e($row->bank_account_number ?? '').'"'
+                        .' data-bank-account-name="'.e($row->bank_account_name ?? '').'"'
                         .' title="Edit">'
                         .'<i class="mdi mdi-pencil-outline fs-14 text-primary"></i>'
                         .'</button>'

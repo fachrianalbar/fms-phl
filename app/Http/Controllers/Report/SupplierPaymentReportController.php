@@ -149,7 +149,13 @@ class SupplierPaymentReportController extends Controller
             }
         }
 
-        return '<h2>Tagihan '.e($supplier['supplierName']).' ('.$supplier['rowCount'].' baris)</h2>'
+        $bankLine = '';
+        if (! empty($supplier['supplierBankAccountNumber'])) {
+            $bankLine = '<div class="bank">Bayar ke: '.e(trim(($supplier['supplierBankName'] ?? '').' '.$supplier['supplierBankAccountNumber']
+                .(! empty($supplier['supplierBankAccountName']) ? ' a.n. '.$supplier['supplierBankAccountName'] : ''))).'</div>';
+        }
+
+        return '<h2>Tagihan '.e($supplier['supplierName']).' ('.$supplier['rowCount'].' baris)</h2>'.$bankLine
             .'<div class="muted">'.$badges.'<b>Total: Rp'.number_format($supplier['total'], 0, ',', '.').'</b></div><br>';
     }
 

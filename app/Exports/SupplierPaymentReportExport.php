@@ -67,6 +67,12 @@ class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, Wit
         $maxRows = max(1, (int) $blocks->max(fn (array $b) => $b['rows']->count()));
 
         $sheet = [];
+        $bankLine = null;
+        if (! empty($this->supplier['supplierBankAccountNumber'])) {
+            $bankLine = 'Bayar ke: '.trim(($this->supplier['supplierBankName'] ?? '').' '.$this->supplier['supplierBankAccountNumber']
+                .(! empty($this->supplier['supplierBankAccountName']) ? ' a.n. '.$this->supplier['supplierBankAccountName'] : ''));
+        }
+
         // Baris 1-4: judul per blok
         foreach ([0, 1, 2, 3] as $headerRow) {
             $row = array_fill(0, 20, null);
@@ -76,6 +82,7 @@ class SupplierPaymentSheet implements FromArray, ShouldAutoSize, WithEvents, Wit
                     0 => 'Tagihan',
                     1 => $supplierName,
                     2 => $block['label'],
+                    3 => $i === 0 ? $bankLine : null,
                     default => null,
                 };
             }

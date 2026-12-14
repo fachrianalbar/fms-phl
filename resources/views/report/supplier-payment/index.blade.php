@@ -50,12 +50,12 @@
 
                 <div class="d-flex align-items-center gap-2">
                     <a href="{{ route('report.supplier-payment.pdf', request()->query()) }}" target="_blank"
-                        class="btn btn-icon btn-sm bg-danger-subtle" data-bs-toggle="tooltip" title="Cetak PDF">
-                        <i class="mdi mdi-file-pdf-box fs-14 text-danger"></i>
+                        class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1">
+                        <i class="mdi mdi-file-pdf-box fs-14"></i> Cetak PDF
                     </a>
                     <a href="{{ route('report.supplier-payment.excel', request()->query()) }}" target="_blank"
-                        class="btn btn-icon btn-sm bg-success-subtle" data-bs-toggle="tooltip" title="Export Excel">
-                        <i class="mdi mdi-file-excel fs-14 text-success"></i>
+                        class="btn btn-sm btn-success d-inline-flex align-items-center gap-1">
+                        <i class="mdi mdi-file-excel fs-14"></i> Export Excel
                     </a>
                 </div>
             </div>
@@ -180,6 +180,15 @@
                                 <i class="mdi mdi-chevron-down me-1"></i>
                                 Tagihan {{ $supplier['supplierName'] }}
                                 <small class="text-muted fw-normal">({{ $supplier['rowCount'] }} baris)</small>
+                                @if (! empty($supplier['supplierBankAccountNumber']))
+                                    <small class="d-block text-muted fw-normal">
+                                        <i class="mdi mdi-bank-outline"></i>
+                                        Bayar ke: {{ $supplier['supplierBankName'] }} {{ $supplier['supplierBankAccountNumber'] }}
+                                        @if (! empty($supplier['supplierBankAccountName']))
+                                            a.n. {{ $supplier['supplierBankAccountName'] }}
+                                        @endif
+                                    </small>
+                                @endif
                             </span>
                             <span class="d-flex gap-2">
                                 @foreach ($statusLabels as $value => $label)

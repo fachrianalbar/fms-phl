@@ -72,6 +72,22 @@
                     </div>
 
 
+
+                    <div class="row mt-4">
+                        <div class="col-md-4">
+                            <label class="form-label" for="bank_name">Bank Pembayaran</label>
+                            <input class="form-control" name="bank_name" id="bank_name" type="text" placeholder="Contoh: BCA">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="bank_account_number">No. Rekening</label>
+                            <input class="form-control" name="bank_account_number" id="bank_account_number" type="text" placeholder="Nomor rekening supplier">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="bank_account_name">Nama Pemilik Rekening</label>
+                            <input class="form-control" name="bank_account_name" id="bank_account_name" type="text" placeholder="Atas nama">
+                        </div>
+                    </div>
+
                     <div class="col-12">
                         <button class="btn btn-primary" type="submit">Add</button>
                     </div>

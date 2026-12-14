@@ -49,7 +49,11 @@ class SupplierPaymentReportService
             ->select([
                 DB::raw(MaintenancePaymentStatusService::SUPPLIER_CODE.' as supplierCode'),
                 'supplier.name as supplierName',
-                'maintenance.date as date',
+                'supplier.bank_name as supplierBankName',
+                'supplier.bank_account_number as supplierBankAccountNumber',
+                'supplier.bank_account_name as supplierBankAccountName',
+                DB::raw('COALESCE(mps.poDate, maintenance.date) as date'),
+                'maintenance.date as usageDate',
                 'fleet.plateNumber as plateNumber',
                 'fleet_company.name as fleetCompanyName',
                 'mps.poCodes as poCodes',
@@ -63,19 +67,21 @@ class SupplierPaymentReportService
         if (! empty($filters['supplierCode'])) {
             $query->whereRaw(MaintenancePaymentStatusService::SUPPLIER_CODE.' = ?', [$filters['supplierCode']]);
         }
+        // Basis tanggal laporan = tanggal nota keluar (tanggal PO asal pemakaian),
+        // bukan tanggal pemakaian di maintenance.
         if (! empty($filters['startDate'])) {
-            $query->whereDate('maintenance.date', '>=', $filters['startDate']);
+            $query->whereDate(DB::raw('COALESCE(mps.poDate, maintenance.date)'), '>=', $filters['startDate']);
         }
         if (! empty($filters['endDate'])) {
-            $query->whereDate('maintenance.date', '<=', $filters['endDate']);
+            $query->whereDate(DB::raw('COALESCE(mps.poDate, maintenance.date)'), '<=', $filters['endDate']);
         }
         if (! empty($filters['status'])) {
             $query->whereRaw('('.MaintenancePaymentStatusService::PAYMENT_STATUS.') = ?', [$filters['status']]);
         }
 
-        return $query
+        $rows = $query
             ->orderBy('supplier.name')
-            ->orderBy('maintenance.date')
+            ->orderBy(DB::raw('COALESCE(mps.poDate, maintenance.date)'))
             ->orderBy('fleet.plateNumber')
             ->limit(10000)
             ->get()
@@ -85,6 +91,25 @@ class SupplierPaymentReportService
 
                 return $row;
             });
+
+        // Satu PO + satu plat langsung dijumlahkan (tidak terpisah per item).
+        return $rows
+            ->groupBy(fn ($row) => implode('|', [
+                $row->supplierCode,
+                $row->groupKey,
+                $row->poCodes ?? '-',
+                $row->plateNumber ?? '-',
+                $row->date ?? '-',
+                $row->paymentStatus,
+            ]))
+            ->map(function (Collection $group) {
+                $row = $group->first();
+                $row->amount = (float) $group->sum('amount');
+                $row->qty = (float) $group->sum('qty');
+
+                return $row;
+            })
+            ->values();
     }
 
     /**
@@ -117,6 +142,9 @@ class SupplierPaymentReportService
                 return [
                     'supplierCode' => $supplierRows->first()->supplierCode,
                     'supplierName' => $supplierRows->first()->supplierName ?: $supplierRows->first()->supplierCode,
+                    'supplierBankName' => $supplierRows->first()->supplierBankName ?? null,
+                    'supplierBankAccountNumber' => $supplierRows->first()->supplierBankAccountNumber ?? null,
+                    'supplierBankAccountName' => $supplierRows->first()->supplierBankAccountName ?? null,
                     'blocks' => $blocks,
                     'total' => (float) $supplierRows->sum('amount'),
                     'rowCount' => $supplierRows->count(),

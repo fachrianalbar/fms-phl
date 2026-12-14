@@ -25,6 +25,9 @@ class Supplier extends Model
         'ppn',
         'pph',
         'payment_term_days',
+        'bank_name',
+        'bank_account_number',
+        'bank_account_name',
     ];
 
     protected $casts = [

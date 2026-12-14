@@ -76,6 +76,7 @@ class MaintenancePaymentStatusService
                 DB::raw('MAX(p.dueDate) as lastDueDate'),
                 DB::raw('COUNT(DISTINCT p.id) as poCount'),
                 DB::raw("GROUP_CONCAT(DISTINCT p.code ORDER BY p.code SEPARATOR ', ') as poCodes"),
+                DB::raw('MIN(p.date) as poDate'),
             ]);
     }
 

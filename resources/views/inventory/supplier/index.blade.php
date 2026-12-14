@@ -643,6 +643,21 @@
                                     <span class="input-group-text">Hari</span>
                                 </div>
                             </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="supplierBankNameInput">Bank Pembayaran</label>
+                                <input class="form-control" name="bank_name" id="supplierBankNameInput" type="text"
+                                    maxlength="100" placeholder="cth: BCA" autocomplete="off">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="supplierBankAccountNumberInput">No. Rekening</label>
+                                <input class="form-control" name="bank_account_number" id="supplierBankAccountNumberInput" type="text"
+                                    maxlength="50" placeholder="Nomor rekening supplier" autocomplete="off">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="supplierBankAccountNameInput">Nama Pemilik Rekening</label>
+                                <input class="form-control" name="bank_account_name" id="supplierBankAccountNameInput" type="text"
+                                    maxlength="150" placeholder="Atas nama" autocomplete="off">
+                            </div>
                         </div>
                     </div>
 
@@ -863,6 +878,9 @@
                 $('#supplierPpnInput').val(isEdit ? (trigger.data('ppn') ?? '') : '');
                 $('#supplierPphInput').val(isEdit ? (trigger.data('pph') ?? '') : '');
                 $('#supplierPaymentTermInput').val(isEdit ? (trigger.data('payment-term-days') ?? 0) : 0);
+                $('#supplierBankNameInput').val(isEdit ? (trigger.data('bank-name') ?? '') : '');
+                $('#supplierBankAccountNumberInput').val(isEdit ? (trigger.data('bank-account-number') ?? '') : '');
+                $('#supplierBankAccountNameInput').val(isEdit ? (trigger.data('bank-account-name') ?? '') : '');
 
                 $('#supplierCrudSubmit').prop('disabled', false).text('Simpan');
             });
