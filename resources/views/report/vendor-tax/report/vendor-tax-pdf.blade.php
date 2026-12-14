@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Laporan Pajak Vendor</title>
+    <title>Potongan Pajak Vendor</title>
     <style>
         @page {
             margin: 10px;

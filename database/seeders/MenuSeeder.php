@@ -117,10 +117,8 @@ class MenuSeeder extends Seeder
         ['code' => 'BANK_BOOK', 'name' => 'Bank Book', 'nama' => 'Buku Bank', 'parentCode' => 'BANK', 'url' => 'bank/bank-book', 'sort' => 3],
 
         // ── TAX (Pajak) ───────────────────────────────────────────────────
-        ['code' => 'TAX_DEDUCTION', 'name' => 'Tax Deduction', 'nama' => 'Potongan Pajak', 'parentCode' => 'TAX', 'url' => 'report/tax-deduction', 'sort' => 1],
-        ['code' => 'VENDOR_TAX_DEDUCTION', 'name' => 'Vendor Tax Deduction', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'TAX', 'url' => 'report/vendor-tax-deduction', 'sort' => 2],
-        ['code' => 'FACTORY_TAX_REPORT', 'name' => 'Factory Tax Report', 'nama' => 'Laporan Pajak Pabrik', 'parentCode' => 'TAX', 'url' => 'report/factory-tax', 'sort' => 3],
-        ['code' => 'VENDOR_TAX_REPORT', 'name' => 'Vendor Tax Report', 'nama' => 'Laporan Pajak Vendor', 'parentCode' => 'TAX', 'url' => 'report/vendor-tax', 'sort' => 4],
+        ['code' => 'FACTORY_TAX_REPORT', 'name' => 'Factory Tax Report', 'nama' => 'Potongan Pajak', 'parentCode' => 'TAX', 'url' => 'report/factory-tax', 'sort' => 1],
+        ['code' => 'VENDOR_TAX_REPORT', 'name' => 'Vendor Tax Report', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'TAX', 'url' => 'report/vendor-tax', 'sort' => 2],
 
         // ── REPORT ────────────────────────────────────────────────────────
         ['code' => 'ORDER_DETAIL', 'name' => 'Order Detail', 'nama' => 'Detail Order', 'parentCode' => 'REPORT', 'url' => 'report/order-detail', 'sort' => 1],
