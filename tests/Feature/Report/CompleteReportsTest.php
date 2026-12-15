@@ -91,7 +91,7 @@ class CompleteReportsTest extends TestCase
             ->pluck('nama', 'code')
             ->all();
 
-        $this->assertSame('Potongan Pajak', $taxNames['FACTORY_TAX_REPORT'] ?? null);
+        $this->assertSame('Potongan Pajak Pabrik', $taxNames['FACTORY_TAX_REPORT'] ?? null);
         $this->assertSame('Potongan Pajak Vendor', $taxNames['VENDOR_TAX_REPORT'] ?? null);
 
         $taxStillUnderReport = DB::table('menu')

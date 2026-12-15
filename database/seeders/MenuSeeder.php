@@ -117,7 +117,7 @@ class MenuSeeder extends Seeder
         ['code' => 'BANK_BOOK', 'name' => 'Bank Book', 'nama' => 'Buku Bank', 'parentCode' => 'BANK', 'url' => 'bank/bank-book', 'sort' => 3],
 
         // ── TAX (Pajak) ───────────────────────────────────────────────────
-        ['code' => 'FACTORY_TAX_REPORT', 'name' => 'Factory Tax Report', 'nama' => 'Potongan Pajak', 'parentCode' => 'TAX', 'url' => 'report/factory-tax', 'sort' => 1],
+        ['code' => 'FACTORY_TAX_REPORT', 'name' => 'Factory Tax Report', 'nama' => 'Potongan Pajak Pabrik', 'parentCode' => 'TAX', 'url' => 'report/factory-tax', 'sort' => 1],
         ['code' => 'VENDOR_TAX_REPORT', 'name' => 'Vendor Tax Report', 'nama' => 'Potongan Pajak Vendor', 'parentCode' => 'TAX', 'url' => 'report/vendor-tax', 'sort' => 2],
 
         // ── REPORT ────────────────────────────────────────────────────────

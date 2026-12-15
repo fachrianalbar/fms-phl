@@ -31,7 +31,7 @@ class FactoryTaxController extends Controller
 
     public const PPN_EXPR = 'ROUND(ROUND(('.self::DPP_EXPR.') * 11 / 12, 2) * 0.12, 2)';
 
-    protected string $title = 'Potongan Pajak';
+    protected string $title = 'Potongan Pajak Pabrik';
 
     protected string $view = 'report.factory-tax.';
 
