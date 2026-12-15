@@ -206,7 +206,7 @@ class OverallReportService
             if (isset($direct->pph)) {
                 $factoryTax = (float) $direct->pph;
             } elseif (isset($order->customer->pph) && (float) $order->customer->pph > 0) {
-                $directPphBase = $order->customer->pphBaseType === 'route'
+                $directPphBase = ($order->customer->pphBaseType === 'route' || ! ($order->pph_include_on_charge ?? true))
                     ? (float) ($direct->cost ?? 0)
                     : $factoryAmount;
                 $factoryTax = round($directPphBase * ((float) $order->customer->pph / 100), 2);

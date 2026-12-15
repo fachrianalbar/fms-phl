@@ -27,6 +27,7 @@ class Order extends Model
     protected $keyType = 'string';
 
     protected $casts = [
+        'pph_include_on_charge' => 'boolean',
         'routeAmount' => 'decimal:2',
         'vendorPrice' => 'decimal:2',
         'vendorPriceSingle' => 'decimal:2',
@@ -64,6 +65,7 @@ class Order extends Model
         'returnDate',
         'returnDescription',
         'routeAmount',
+        'pph_include_on_charge',
         'price',
         'vendorPrice',
         'vendorPriceSingle',

@@ -212,7 +212,8 @@ class OrderDetailReportService
         $costs = $this->classifyOrderCosts($order);
 
         $grossProfit = $omset['omset'] + $costs['income_total'] - $costs['total_cost'];
-        $taxDetails = $this->resolveDisplayedOmsetTaxDetails($order, (float) $omset['omset']);
+        $taxBase = (float) $omset['omset'] + (($order->pph_include_on_charge ?? true) ? (float) $costs['income_total'] : 0.0);
+        $taxDetails = $this->resolveDisplayedOmsetTaxDetails($order, $taxBase);
         $tax = $taxDetails['amount'];
         $netProfit = $grossProfit - $tax;
 

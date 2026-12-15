@@ -139,8 +139,8 @@ class OrderDetailReportTest extends TestCase
         $this->assertStringNotContainsString('Gaji Supir', $samePt['cost_detail']);
         $this->assertStringContainsString('Rp 650.000', $samePt['total_cost']);
         $this->assertStringContainsString('Rp 2.050.000', $samePt['gross_profit']);
-        $this->assertStringContainsString('Rp 25.000', $samePt['tax']);
-        $this->assertStringContainsString('Rp 2.025.000', $samePt['profit']);
+        $this->assertStringContainsString('Rp 27.000', $samePt['tax']);
+        $this->assertStringContainsString('Rp 2.023.000', $samePt['profit']);
 
         // 2. Internal Beda PT (PHL customer + WTMS fleet): personalVendorPrice 1.600.000 (4 x 400.000), Direct Payment PPh 32.000
         $crossPt = $rows->get('SHP-CROSS');
@@ -380,9 +380,9 @@ class OrderDetailReportTest extends TestCase
         $noInvRow = $rows->get('SHP-NO-INV');
         $this->assertNotNull($noInvRow);
         $this->assertStringContainsString('Rp 6.519.800', $noInvRow['gross_profit']);
-        $this->assertStringContainsString('Rp 200.000', $noInvRow['tax']);
+        $this->assertStringContainsString('Rp 206.000', $noInvRow['tax']);
         $this->assertStringContainsString('Estimasi PPh 2%', $noInvRow['tax']);
-        $this->assertStringContainsString('Rp 6.319.800', $noInvRow['profit']);
+        $this->assertStringContainsString('Rp 6.313.800', $noInvRow['profit']);
 
         $zeroInvRow = $rows->get('SHP-ZERO-INV');
         $this->assertNotNull($zeroInvRow);
@@ -423,8 +423,8 @@ class OrderDetailReportTest extends TestCase
         ]))->assertOk();
 
         $cachedRows = collect(Cache::get('excel_export_orders_'.$downloadId))->keyBy('shipment_number');
-        $this->assertSame(200_000.0, $cachedRows->get('SHP-NO-INV')['tax']);
-        $this->assertSame(6_319_800.0, $cachedRows->get('SHP-NO-INV')['net_profit']);
+        $this->assertSame(206_000.0, $cachedRows->get('SHP-NO-INV')['tax']);
+        $this->assertSame(6_313_800.0, $cachedRows->get('SHP-NO-INV')['net_profit']);
         $this->assertSame(0.0, $cachedRows->get('SHP-ZERO-INV')['tax']);
 
         $pdfRes = $this->get(route('report.order-detail.pdf-order-detail', [

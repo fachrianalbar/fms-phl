@@ -359,6 +359,33 @@ class CompleteReportsTest extends TestCase
             ->assertOk();
     }
 
+    public function test_pph_include_on_charge_flag_controls_tax_base(): void
+    {
+        $order = \App\Models\Operational\Order::query()
+            ->with(['cost', 'customer', 'invoiceDetail.invoice', 'orderPayment'])
+            ->whereHas('cost', fn ($q) => $q->whereRaw("LOWER(type) = 'on charge'"))
+            ->whereHas('customer', fn ($q) => $q->where('pph', '>', 0))
+            ->first();
+
+        if (! $order) {
+            $this->markTestSkipped('Tidak ada order dengan biaya on charge dan customer ber-PPh.');
+        }
+
+        $svc = app(\App\Services\Report\OrderDetailReportService::class);
+        $cache = [];
+
+        $order->pph_include_on_charge = true;
+        $withOnCharge = $svc->calculateOrderBreakdown($order, $cache);
+
+        $order->pph_include_on_charge = false;
+        $withoutOnCharge = $svc->calculateOrderBreakdown($order, $cache);
+
+        $this->assertGreaterThan(0, $withOnCharge['income_total']);
+        $this->assertGreaterThan($withoutOnCharge['tax'], $withOnCharge['tax']);
+        $expectedDiff = round($withOnCharge['income_total'] * ($withOnCharge['tax_rate'] / 100), 2);
+        $this->assertEqualsWithDelta($expectedDiff, $withOnCharge['tax'] - $withoutOnCharge['tax'], 0.01);
+    }
+
     public function test_factory_tax_deduction_covers_multiple_invoices_with_pdf_upload(): void
     {
         \Illuminate\Support\Facades\Storage::fake();

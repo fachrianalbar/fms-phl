@@ -135,6 +135,16 @@
                                 <input class="form-control" name="notes" id="notes" type="text"
                                     placeholder="{{ __('menu_order.notes') }}" value="{{ $data->notes }}">
                             </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="pph_include_on_charge">Biaya Ditagihkan Kena PPh</label>
+                                <div class="form-check form-switch mt-2">
+                                    <input type="hidden" name="pph_include_on_charge" value="0">
+                                    <input class="form-check-input" type="checkbox" name="pph_include_on_charge" id="pph_include_on_charge" value="1" @checked($data->pph_include_on_charge ?? true)>
+                                    <label class="form-check-label" for="pph_include_on_charge">Ya, biaya tambahan (on charge) ikut dipotong PPh</label>
+                                </div>
+                                <small class="text-muted">Default mengikuti setting PPh customer. Matikan bila hanya ongkos angkut yang kena PPh.</small>
+                            </div>
+
 
                         </div>
 

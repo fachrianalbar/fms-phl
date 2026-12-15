@@ -126,7 +126,8 @@ class DirectPaymentService
         } else {
             if (isset($order->customer->pph)) {
                 $pphPercent = (float) $order->customer->pph;
-                $pph = $subtotal * ($pphPercent / 100);
+                $pphBase = ($order->pph_include_on_charge ?? true) ? $subtotal : $cost;
+                $pph = $pphBase * ($pphPercent / 100);
             }
         }
 

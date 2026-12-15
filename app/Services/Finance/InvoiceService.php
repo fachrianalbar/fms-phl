@@ -593,6 +593,7 @@ class InvoiceService
 
         $routeTotal = 0;
         $onChargeTotal = 0;
+        $onChargePphTotal = 0;
 
         foreach ($invoice->details as $detail) {
             $order = $detail->order ?? null;
@@ -609,6 +610,10 @@ class InvoiceService
                 foreach ($order->cost as $cost) {
                     if (isset($cost->type) && strtolower($cost->type) === 'on charge') {
                         $onChargeTotal += (float) ($cost->nominal ?? 0);
+                        // Basis PPh hanya memuat biaya ditagihkan order yang ditandai kena PPh.
+                        if ($order->pph_include_on_charge ?? true) {
+                            $onChargePphTotal += (float) ($cost->nominal ?? 0);
+                        }
                     }
                 }
             }
@@ -620,7 +625,7 @@ class InvoiceService
         $pphBaseType = in_array($invoice->pphBaseType, ['route', 'subtotal'], true)
             ? $invoice->pphBaseType
             : 'subtotal';
-        $pphBaseAmount = $pphBaseType === 'route' ? $routeTotal : $subtotal;
+        $pphBaseAmount = $pphBaseType === 'route' ? $routeTotal : $routeTotal + $onChargePphTotal;
 
         $ppn = $invoice->usePpn ? $subtotal * ($ppnRate / 100) : 0;
         $pph = $invoice->usePph ? $pphBaseAmount * ($pphRate / 100) : 0;

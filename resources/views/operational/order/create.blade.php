@@ -116,6 +116,16 @@
                                 <input class="form-control" name="notes" id="notes" type="text"
                                     placeholder="Notes">
                             </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="pph_include_on_charge">Biaya Ditagihkan Kena PPh</label>
+                                <div class="form-check form-switch mt-2">
+                                    <input type="hidden" name="pph_include_on_charge" value="0">
+                                    <input class="form-check-input" type="checkbox" name="pph_include_on_charge" id="pph_include_on_charge" value="1" checked>
+                                    <label class="form-check-label" for="pph_include_on_charge">Ya, biaya tambahan (on charge) ikut dipotong PPh</label>
+                                </div>
+                                <small class="text-muted">Default mengikuti setting PPh customer. Matikan bila hanya ongkos angkut yang kena PPh.</small>
+                            </div>
+
 
 
                         </div>
@@ -129,7 +139,7 @@
                                     <option selected="" disabled="" value="">{{ __('general.choose') }}...
                                     </option>
                                     @foreach ($customer as $item)
-                                        <option value="{{ $item->code }}" data-id="{{ $item->id }}">
+                                        <option value="{{ $item->code }}" data-id="{{ $item->id }}" data-pph-base-type="{{ $item->pphBaseType ?? 'subtotal' }}">
                                             {{ $item->code . ' - ' . $item->name }}
                                         </option>
                                     @endforeach
@@ -480,6 +490,12 @@
         const drivers = @json($driver);
 
         $(document).ready(function() {
+            // Default switch PPh mengikuti basis PPh customer terpilih.
+            $('#customerCode').on('change', function() {
+                const baseType = $('#customerCode option:selected').data('pph-base-type');
+                $('#pph_include_on_charge').prop('checked', baseType !== 'route');
+            });
+
 
             $('#dt').DataTable({})
 

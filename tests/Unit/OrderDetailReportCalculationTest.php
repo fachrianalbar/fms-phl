@@ -297,10 +297,10 @@ class OrderDetailReportCalculationTest extends TestCase
         $breakdownB = $this->service->calculateOrderBreakdown($orderB, $cache);
         $breakdownC = $this->service->calculateOrderBreakdown($orderC, $cache);
 
-        // Order A: omset 800k + income 200k - totalCost 300k = gross 700k; tax = 2% x 800k = 16k; net = 684k
+        // Order A: omset 800k + income 200k - totalCost 300k = gross 700k; tax = 2% x (800k+200k on charge kena PPh) = 20k; net = 680k
         $this->assertSame(700_000.0, $breakdownA['gross_profit']);
-        $this->assertSame(16_000.0, $breakdownA['tax']);
-        $this->assertSame(684_000.0, $breakdownA['net_profit']);
+        $this->assertSame(20_000.0, $breakdownA['tax']);
+        $this->assertSame(680_000.0, $breakdownA['net_profit']);
 
         // Order B: omset 500k + income 0 - totalCost 0 = gross 500k; tax = 2% x 500k = 10k; net = 490k
         $this->assertSame(500_000.0, $breakdownB['gross_profit']);
@@ -327,8 +327,8 @@ class OrderDetailReportCalculationTest extends TestCase
         $this->assertSame(100_000.0, $totals['other_cost_total']);
         $this->assertSame(300_000.0, $totals['total_cost']);
         $this->assertSame(2_800_000.0, $totals['gross_profit']);
-        $this->assertSame(58_000.0, $totals['tax']);
-        $this->assertSame(2_742_000.0, $totals['net_profit']);
+        $this->assertSame(62_000.0, $totals['tax']);
+        $this->assertSame(2_738_000.0, $totals['net_profit']);
     }
 
     public function test_uninvoiced_order_without_direct_payment_uses_customer_master_pph_fallback(): void
@@ -350,17 +350,17 @@ class OrderDetailReportCalculationTest extends TestCase
         $breakdown = $this->service->calculateOrderBreakdown($order);
 
         // Omset 10.000.000 + On Charge 300.000 - Biaya 3.780.200 = Laba Kotor 6.519.800
-        // Estimasi PPh mengikuti omset tampil: 2% x 10.000.000 = 200.000
-        // Laba Bersih = 6.519.800 - 200.000 = 6.319.800
+        // Estimasi PPh: 2% x (10.000.000 + 300.000 on charge kena PPh) = 206.000
+        // Laba Bersih = 6.519.800 - 206.000 = 6.313.800
         $this->assertSame(6_519_800.0, $breakdown['gross_profit']);
-        $this->assertSame(200_000.0, $breakdown['tax']);
+        $this->assertSame(206_000.0, $breakdown['tax']);
         $this->assertSame('customer_estimate', $breakdown['tax_source']);
         $this->assertSame(2.0, $breakdown['tax_rate']);
-        $this->assertSame(6_319_800.0, $breakdown['net_profit']);
+        $this->assertSame(6_313_800.0, $breakdown['net_profit']);
 
         $exportRows = $this->service->prepareExportRows([$order]);
         $totals = $this->service->computeGrandTotals($exportRows);
-        $this->assertSame(200_000.0, $totals['tax']);
-        $this->assertSame(6_319_800.0, $totals['net_profit']);
+        $this->assertSame(206_000.0, $totals['tax']);
+        $this->assertSame(6_313_800.0, $totals['net_profit']);
     }
 }
