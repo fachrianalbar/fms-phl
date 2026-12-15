@@ -143,6 +143,7 @@
     </div>
 
     @include('report.vendor-tax.partials.tax-input-modal')
+    @include('report.vendor-tax.partials.faktur-modal')
 @endsection
 
 @push('script')
@@ -151,6 +152,51 @@
         $(document).ready(function() {
             const filter = initMaintenanceReportFilter(['fleetCompanyCode', 'taxStatus', 'startDate', 'endDate']);
             const updateUrlTemplate = "{{ route('report.vendor-tax.save-tax-deduction', ['id' => '__ID__']) }}";
+            const fakturUrlTemplate = "{{ route('report.vendor-tax.update-tax', ['id' => '__ID__']) }}";
+            const fakturModal = new bootstrap.Modal(document.getElementById('vendorFakturModal'));
+
+            $('#dt-vendor-tax').on('click', '.btn-input-faktur', function() {
+                const btn = $(this);
+                $('#vendorFakturAlert').addClass('d-none').text('');
+                $('#vendorFakturPaymentId').val(btn.data('id'));
+                $('#vendorFakturModalSubtitle').text((btn.data('nota') || '-') + ' \u2022 ' + (btn.data('vendor') || '-'));
+                $('#faktur_tax_invoice_number').val(btn.data('tax-invoice') || '');
+                $('#vendorFakturFile').val('');
+                $('#vendorFakturFileCurrent').html(btn.data('tax-file') ? 'File saat ini: <a href="' + btn.data('tax-file-url') + '" target="_blank">' + btn.data('tax-file') + '</a> (upload baru untuk mengganti)' : '');
+                fakturModal.show();
+            });
+
+            $('#vendorFakturForm').on('submit', function(e) {
+                e.preventDefault();
+                const id = $('#vendorFakturPaymentId').val();
+                const btn = $('#btnSaveVendorFaktur');
+                const alertBox = $('#vendorFakturAlert');
+                alertBox.addClass('d-none').text('');
+                btn.prop('disabled', true);
+
+                const formData = new FormData(this);
+                $.ajax({
+                    url: fakturUrlTemplate.replace('__ID__', id),
+                    method: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function(res) {
+                        fakturModal.hide();
+                        $('#vendorTaxPageAlertText').text(res.message || 'Faktur pajak berhasil disimpan.');
+                        $('#vendorTaxPageAlert').removeClass('d-none').addClass('show');
+                        table.ajax.reload(null, false);
+                    },
+                    error: function(xhr) {
+                        const errors = xhr.responseJSON?.errors;
+                        const msg = errors ? Object.values(errors).flat().join(' ') : (xhr.responseJSON?.message || 'Gagal menyimpan faktur pajak.');
+                        alertBox.removeClass('d-none').text(msg);
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false);
+                    }
+                });
+            });
             const dataUrlTemplate = "{{ route('report.vendor-tax.tax-deduction-data', ['id' => '__ID__']) }}";
             const modalEl = document.getElementById('vendorTaxModal');
             const taxModal = new bootstrap.Modal(modalEl);
@@ -236,7 +282,6 @@
 
                 $.get(dataUrlTemplate.replace('__ID__', id), function(res) {
                     const d = res.data;
-                    $('#tax_invoice_number').val(d.payment.tax_invoice_number || '');
                     $('#withholding_tax_number').val(d.payment.withholding_tax_number || '');
                     if (d.payment.withholding_tax_date) {
                         withholdingDatePicker.setDate(d.payment.withholding_tax_date, true, 'Y-m-d');

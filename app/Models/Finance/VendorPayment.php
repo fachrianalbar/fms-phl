@@ -36,6 +36,7 @@ class VendorPayment extends Model
         'description',
         'date',
         'tax_invoice_number',
+        'tax_invoice_file_name',
         'withholding_tax_number',
         'withholding_tax_amount',
         'withholding_tax_date',

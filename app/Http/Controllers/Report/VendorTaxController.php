@@ -17,6 +17,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Mpdf\Mpdf;
 use Yajra\DataTables\DataTables;
@@ -54,9 +55,12 @@ class VendorTaxController extends Controller
         return DataTables::of($query)
             ->addIndexColumn()
             ->addColumn('action', function ($row) {
-                $hasTax = filled($row->tax_invoice_number) || filled($row->withholding_tax_number);
-                $btnClass = $hasTax ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary';
-                $title = $hasTax ? 'Edit Pajak Vendor' : 'Input Pajak Vendor';
+                $hasFaktur = filled($row->tax_invoice_number);
+                $hasBupot = filled($row->withholding_tax_number);
+                $fakturClass = $hasFaktur ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary';
+                $bupotClass = $hasBupot ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning';
+                $fakturTitle = $hasFaktur ? 'Edit Faktur Pajak' : 'Input Faktur Pajak';
+                $bupotTitle = $hasBupot ? 'Edit Bukti Potong' : 'Input Bukti Potong';
                 $amountFormatted = $row->withholding_tax_amount !== null
                     ? number_format((float) $row->withholding_tax_amount, 0, ',', '.')
                     : '';
@@ -69,17 +73,27 @@ class VendorTaxController extends Controller
                     $pdfButton = '<a href="'.e(route('report.vendor-tax-deduction.file', $row->tax_deduction_id)).'" target="_blank" class="btn btn-icon btn-sm bg-danger-subtle text-danger ms-1" data-bs-toggle="tooltip" title="Lihat PDF Bukti Potong"><i class="mdi mdi-file-pdf-box fs-14"></i></a>';
                 }
 
-                return '<button type="button" class="btn btn-icon btn-sm '.$btnClass.' btn-input-tax"'
+                $fakturButton = '<button type="button" class="btn btn-icon btn-sm '.$fakturClass.' btn-input-faktur"'
+                    .' data-id="'.e($row->id).'"'
+                    .' data-nota="'.e($row->notaNumber).'"'
+                    .' data-vendor="'.e($row->vendorName ?: '-').'"'
+                    .' data-tax-invoice="'.e($row->tax_invoice_number ?? '').'"'
+                    .' data-tax-file="'.e($row->tax_invoice_file_name ?? '').'"'
+                    .' data-tax-file-url="'.e($row->tax_invoice_file_name ? route('report.vendor-tax.faktur-file', $row->id) : '').'"'
+                    .' data-bs-toggle="tooltip" title="'.$fakturTitle.'">'
+                    .'<i class="mdi mdi-file-document-outline fs-14"></i>'
+                    .'</button>';
+
+                return $fakturButton.'<button type="button" class="btn btn-icon btn-sm '.$bupotClass.' btn-input-tax ms-1"'
                     .' data-id="'.e($row->id).'"'
                     .' data-nota="'.e($row->notaNumber).'"'
                     .' data-vendor="'.e($row->vendorName ?: '-').'"'
                     .' data-dpp="'.e('Rp '.number_format((float) $row->dpp, 0, ',', '.')).'"'
-                    .' data-tax-invoice="'.e($row->tax_invoice_number ?? '').'"'
                     .' data-withholding-number="'.e($row->withholding_tax_number ?? '').'"'
                     .' data-withholding-amount="'.e($amountFormatted).'"'
                     .' data-withholding-date="'.e($taxDate).'"'
-                    .' data-bs-toggle="tooltip" title="'.$title.'">'
-                    .'<i class="mdi mdi-file-document-edit-outline fs-14"></i>'
+                    .' data-bs-toggle="tooltip" title="'.$bupotTitle.'">'
+                    .'<i class="mdi mdi-receipt-text-outline fs-14"></i>'
                     .'</button>'.$pdfButton;
             })
             ->editColumn('notaDate', fn ($row) => $row->notaDate ? Carbon::parse($row->notaDate)->format('d-m-Y') : '-')
@@ -92,7 +106,16 @@ class VendorTaxController extends Controller
             ->editColumn('tonase', fn ($row) => number_format((float) $row->tonase, 2, ',', '.'))
             ->editColumn('oa', fn ($row) => 'Rp '.number_format((float) $row->oa, 0, ',', '.'))
             ->editColumn('dpp', fn ($row) => 'Rp '.number_format((float) $row->dpp, 0, ',', '.'))
-            ->editColumn('tax_invoice_number', fn ($row) => $row->tax_invoice_number ?: '-')
+            ->editColumn('tax_invoice_number', function ($row) {
+                if (! $row->tax_invoice_number) {
+                    return '-';
+                }
+                if (! empty($row->tax_invoice_file_name)) {
+                    return '<a href="'.e(route('report.vendor-tax.faktur-file', $row->id)).'" target="_blank" title="Lihat PDF Faktur Pajak">'.e($row->tax_invoice_number).' <i class="mdi mdi-file-pdf-box text-danger"></i></a>';
+                }
+
+                return e($row->tax_invoice_number);
+            })
             ->editColumn('lastPaymentDate', fn ($row) => $row->lastPaymentDate ? Carbon::parse($row->lastPaymentDate)->format('d-m-Y') : '-')
             ->editColumn('withholding_tax_number', fn ($row) => $row->withholding_tax_number ?: '-')
             ->editColumn('withholding_tax_amount', fn ($row) => $row->withholding_tax_amount !== null ? 'Rp '.number_format((float) $row->withholding_tax_amount, 0, ',', '.') : '-')
@@ -127,7 +150,7 @@ class VendorTaxController extends Controller
             ->orderColumn('withholding_tax_number', 'withholding_tax_number $1')
             ->orderColumn('withholding_tax_amount', 'withholding_tax_amount $1')
             ->orderColumn('withholding_tax_date', 'withholding_tax_date $1')
-            ->rawColumns(['action'])
+            ->rawColumns(['action', 'tax_invoice_number'])
             ->toJson();
     }
 
@@ -138,7 +161,20 @@ class VendorTaxController extends Controller
             ->whereNull('deleted_at')
             ->firstOrFail();
 
-        $vendorPayment->update($request->validated());
+        $data = $request->validated();
+        unset($data['file']);
+
+        if ($request->hasFile('file')) {
+            if ($vendorPayment->tax_invoice_file_name) {
+                Storage::disk('public')->delete('vendor-tax-invoice/'.$vendorPayment->tax_invoice_file_name);
+            }
+            $file = $request->file('file');
+            $fileName = $vendorPayment->id.'-'.now()->format('YmdHis').'.'.$file->getClientOriginalExtension();
+            $file->storeAs('vendor-tax-invoice', $fileName, 'public');
+            $data['tax_invoice_file_name'] = $fileName;
+        }
+
+        $vendorPayment->update($data);
 
         return response()->json([
             'status' => 'success',
@@ -146,6 +182,7 @@ class VendorTaxController extends Controller
             'data' => [
                 'id' => $vendorPayment->id,
                 'tax_invoice_number' => $vendorPayment->tax_invoice_number,
+                'tax_invoice_file_name' => $vendorPayment->tax_invoice_file_name,
                 'withholding_tax_number' => $vendorPayment->withholding_tax_number,
                 'withholding_tax_amount' => $vendorPayment->withholding_tax_amount,
                 'withholding_tax_date' => $vendorPayment->withholding_tax_date?->format('Y-m-d'),
@@ -169,6 +206,18 @@ class VendorTaxController extends Controller
             })
             ->where('vendor_payment.id', $payment->id)
             ->value('fleet.fleetCompanyCode');
+    }
+
+    public function fakturFile(string $id)
+    {
+        $vendorPayment = VendorPayment::query()
+            ->where('id', $id)
+            ->whereNull('deleted_at')
+            ->firstOrFail();
+
+        abort_unless($vendorPayment->tax_invoice_file_name && Storage::disk('public')->exists('vendor-tax-invoice/'.$vendorPayment->tax_invoice_file_name), 404);
+
+        return Storage::disk('public')->response('vendor-tax-invoice/'.$vendorPayment->tax_invoice_file_name);
     }
 
     /**
@@ -431,6 +480,7 @@ class VendorTaxController extends Controller
                 DB::raw(self::OA_EXPR.' as oa'),
                 DB::raw('COALESCE(vendor_payment.amount, 0) as dpp'),
                 'vendor_payment.tax_invoice_number',
+                'vendor_payment.tax_invoice_file_name',
                 'vph.lastPaymentDate',
                 DB::raw('COALESCE(vp_tax.withholding_tax_number, vendor_payment.withholding_tax_number) as withholding_tax_number'),
                 DB::raw('COALESCE(vp_tax.withholding_tax_amount, vendor_payment.withholding_tax_amount) as withholding_tax_amount'),

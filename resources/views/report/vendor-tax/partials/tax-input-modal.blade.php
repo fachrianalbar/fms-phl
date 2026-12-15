@@ -31,11 +31,6 @@
                                 name="withholding_tax_date" placeholder="YYYY-MM-DD" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold small" for="tax_invoice_number">No Faktur Pajak (pembayaran ini)</label>
-                            <input type="text" class="form-control" id="tax_invoice_number" name="tax_invoice_number"
-                                maxlength="100" placeholder="Masukkan nomor faktur pajak">
-                        </div>
-                        <div class="col-md-6">
                             <label class="form-label fw-semibold small" for="vendorTaxFile">Upload PDF Bukti Potong</label>
                             <input type="file" class="form-control" id="vendorTaxFile" name="file" accept=".pdf,.jpg,.jpeg,.png">
                             <div class="form-text" id="vendorTaxCurrentFile"></div>

@@ -13,12 +13,22 @@ class UpdateVendorTaxRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'tax_invoice_number' => $this->normalizeText($this->input('tax_invoice_number')),
-            'withholding_tax_number' => $this->normalizeText($this->input('withholding_tax_number')),
-            'withholding_tax_amount' => $this->parseNominal($this->input('withholding_tax_amount')),
-            'withholding_tax_date' => $this->normalizeText($this->input('withholding_tax_date')),
-        ]);
+        // Hanya normalisasi field yang benar-benar dikirim, supaya simpan
+        // faktur saja tidak mengosongkan data bukti potong (dan sebaliknya).
+        $merged = [];
+        if ($this->exists('tax_invoice_number')) {
+            $merged['tax_invoice_number'] = $this->normalizeText($this->input('tax_invoice_number'));
+        }
+        if ($this->exists('withholding_tax_number')) {
+            $merged['withholding_tax_number'] = $this->normalizeText($this->input('withholding_tax_number'));
+        }
+        if ($this->exists('withholding_tax_amount')) {
+            $merged['withholding_tax_amount'] = $this->parseNominal($this->input('withholding_tax_amount'));
+        }
+        if ($this->exists('withholding_tax_date')) {
+            $merged['withholding_tax_date'] = $this->normalizeText($this->input('withholding_tax_date'));
+        }
+        $this->merge($merged);
     }
 
     /**
@@ -31,6 +41,7 @@ class UpdateVendorTaxRequest extends FormRequest
             'withholding_tax_number' => ['nullable', 'string', 'max:100'],
             'withholding_tax_amount' => ['nullable', 'numeric', 'min:0'],
             'withholding_tax_date' => ['nullable', 'date'],
+            'file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ];
     }
 

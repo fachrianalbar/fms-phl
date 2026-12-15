@@ -19,6 +19,8 @@ use App\Models\User;
 use App\Services\Report\OverallReportService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
@@ -309,6 +311,52 @@ class CompleteReportsTest extends TestCase
         $this->assertNotNull($row);
         $this->assertEqualsWithDelta($expectedDppLain, (float) $row->dppLain, 0.01);
         $this->assertEqualsWithDelta($expectedPpn, (float) $row->ppn, 0.01);
+    }
+
+    public function test_faktur_only_save_keeps_withholding_data(): void
+    {
+        $invoice = Invoice::query()->whereNull('deleted_at')->firstOrFail();
+        $invoice->update([
+            'tax_invoice_number' => '010.001-26.00000001',
+            'withholding_tax_number' => 'BPP-KEEP-001',
+            'withholding_tax_amount' => 250000,
+            'withholding_tax_date' => '2026-11-20',
+        ]);
+
+        // Simpan faktur saja (inputan terpisah) tidak boleh mengosongkan bukti potong.
+        $this->actingAs($this->admin)
+            ->postJson(route('report.factory-tax.update-tax', ['id' => $invoice->id]), [
+                'tax_invoice_number' => '010.001-26.99999999',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.tax_invoice_number', '010.001-26.99999999')
+            ->assertJsonPath('data.withholding_tax_number', 'BPP-KEEP-001');
+
+        $invoice->refresh();
+        $this->assertSame('BPP-KEEP-001', $invoice->withholding_tax_number);
+        $this->assertSame('250000.00', (string) $invoice->withholding_tax_amount);
+    }
+
+    public function test_faktur_pajak_pdf_upload_is_stored_and_served(): void
+    {
+        Storage::fake('public');
+        $invoice = Invoice::query()->whereNull('deleted_at')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->post(route('report.factory-tax.update-tax', ['id' => $invoice->id]), [
+                'tax_invoice_number' => '010.001-26.55555555',
+                'file' => UploadedFile::fake()->create('faktur.pdf', 12, 'application/pdf'),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.tax_invoice_number', '010.001-26.55555555');
+
+        $invoice->refresh();
+        $this->assertNotEmpty($invoice->tax_invoice_file_name);
+        Storage::disk('public')->assertExists('tax-invoice/'.$invoice->tax_invoice_file_name);
+
+        $this->actingAs($this->admin)
+            ->get(route('report.factory-tax.faktur-file', ['id' => $invoice->id]))
+            ->assertOk();
     }
 
     public function test_factory_tax_deduction_covers_multiple_invoices_with_pdf_upload(): void
