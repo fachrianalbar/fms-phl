@@ -817,9 +817,11 @@ class OrderService
             'personalVendorPrice' => $personalVendorPrice,
             'personalVendorPriceSingle' => $personalVendorPriceSingle,
             'customerCode' => $request->customerCode,
-            'pph_include_on_charge' => $request->has('pph_include_on_charge')
-                ? $request->boolean('pph_include_on_charge')
-                : (bool) ($existingOrder?->pph_include_on_charge ?? (($customer?->pphBaseType ?? 'subtotal') !== 'route')),
+            'pph_include_on_charge' => ($existingOrder instanceof Order && $existingOrder->isPphOnChargeLocked())
+                ? (bool) ($existingOrder->pph_include_on_charge ?? true)
+                : ($request->has('pph_include_on_charge')
+                    ? $request->boolean('pph_include_on_charge')
+                    : (bool) ($existingOrder?->pph_include_on_charge ?? (($customer?->pphBaseType ?? 'subtotal') !== 'route'))),
         ];
 
         if (! is_null($request->returnDate)) {

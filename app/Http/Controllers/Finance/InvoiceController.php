@@ -173,7 +173,7 @@ class InvoiceController extends Controller
         ], [
             'customerCode' => 'required',
             'invoiceNumber' => 'required',
-            'pphBaseType' => 'required|in:route,subtotal',
+            'pphBaseType' => 'required|in:order,route,subtotal',
             'selectedOrders' => 'required|array|min:1',
         ]);
         if ($validator->fails()) {
@@ -239,7 +239,7 @@ class InvoiceController extends Controller
         $validator = Validator::make($request->all(), [
             // 'customerCode' => 'required',
             'invoiceNumber' => 'required',
-            'pphBaseType' => 'required|in:route,subtotal',
+            'pphBaseType' => 'required|in:order,route,subtotal',
         ]);
         if ($validator->fails()) {
             return redirect()->route('invoice.edit', $id)->with('fail', $validator->errors()->all()[0]);
@@ -762,8 +762,13 @@ class InvoiceController extends Controller
                         $shipment = $row->shipmentNumber ?? $row->code;
                         $basePrice = (float) ($row->routeAmount ?? $row->price ?? 0);
 
+                        $includePphOnCharge = $row->resolvesPphIncludeOnCharge();
+                        $pphTag = $includePphOnCharge
+                            ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title="Biaya On Charge order ini ikut dipotong PPh">PPh</span>'
+                            : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-1" title="Biaya On Charge order ini tidak dipotong PPh">Non-PPh</span>';
+
                         $html = '<div class="d-flex flex-column align-items-end">';
-                        $html .= '<span class="badge bg-warning-subtle text-warning border border-warning-subtle fw-semibold mb-1">+ Rp '.number_format($onChargeCost, 0, ',', '.').'</span>';
+                        $html .= '<div class="d-flex align-items-center mb-1"><span class="badge bg-warning-subtle text-warning border border-warning-subtle fw-semibold">+ Rp '.number_format($onChargeCost, 0, ',', '.').'</span>'.$pphTag.'</div>';
                         $html .= '<button type="button" class="btn btn-xs btn-outline-info py-0 px-2 btn-order-cost-detail" '
                             .'data-code="'.$row->code.'" '
                             .'data-shipment="'.$shipment.'" '
@@ -820,6 +825,7 @@ class InvoiceController extends Controller
                         .'data-price="'.$orderPrice.'" '
                         .'data-base-price="'.$basePrice.'" '
                         .'data-on-charge="'.$onChargeCost.'" '
+                        .'data-pph-include-on-charge="'.($row->resolvesPphIncludeOnCharge() ? '1' : '0').'" '
                         .'data-costs=\''.$costsJson.'\' '
                         .'data-shipment="'.($row->shipmentNumber ?? $row->code).'" '
                         .'data-plate="'.($row->plateNumber ?: ($row->fleet->plateNumber ?? '-')).'" '

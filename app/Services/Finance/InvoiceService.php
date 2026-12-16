@@ -194,17 +194,21 @@ class InvoiceService
             ->get();
 
         foreach ($invoices as $invoice) {
+            // Faktur dengan basis 'order' tetap mempertahankan setting per order
+            // agar override di level order tidak tertimpa saat master customer diedit.
+            $resolvedBaseType = $invoice->pphBaseType === 'order' ? 'order' : $pphBaseType;
+
             $invoice->forceFill([
                 'ppnRate' => $ppnRate,
                 'pphRate' => $pphRate,
-                'pphBaseType' => $pphBaseType,
+                'pphBaseType' => $resolvedBaseType,
             ]);
 
             $totals = $this->calculateInvoiceAmount($invoice);
             $attributes = [
                 'ppnRate' => $ppnRate,
                 'pphRate' => $pphRate,
-                'pphBaseType' => $pphBaseType,
+                'pphBaseType' => $resolvedBaseType,
                 'invoiceAmount' => $totals['subtotal'],
                 'routeAmount' => $totals['routeTotal'],
                 'onChargeAmount' => $totals['onChargeTotal'],
@@ -339,7 +343,7 @@ class InvoiceService
         $usePph = (bool) ($request->input('usePph') ?? false);
         $ppnRate = (float) ($customer->ppn ?? 0);
         $pphRate = (float) ($customer->pph ?? 0);
-        $pphBaseType = $request->input('pphBaseType', $customer->pphBaseType ?? 'subtotal');
+        $pphBaseType = $request->input('pphBaseType', 'order');
         $invoiceNumber = $this->resolveInvoiceNumber(
             $request->invoiceNumber,
             $request->customerCode,
@@ -412,7 +416,7 @@ class InvoiceService
             $taxAttributes = [
                 'usePpn' => (bool) ($request->input('usePpn') ?? false),
                 'usePph' => (bool) ($request->input('usePph') ?? false),
-                'pphBaseType' => $request->input('pphBaseType', $invoice->pphBaseType ?? 'subtotal'),
+                'pphBaseType' => $request->input('pphBaseType', $invoice->pphBaseType ?? 'order'),
             ];
         }
 
@@ -595,10 +599,16 @@ class InvoiceService
         $onChargeTotal = 0;
         $onChargePphTotal = 0;
 
+        $pphBaseType = in_array($invoice->pphBaseType, ['order', 'route', 'subtotal'], true)
+            ? $invoice->pphBaseType
+            : 'order';
+        $customerDefaultBaseType = $invoice->customer?->pphBaseType === 'route' ? 'route' : 'subtotal';
+        $orderFallbackBaseType = $pphBaseType === 'order' ? $customerDefaultBaseType : $pphBaseType;
+
         foreach ($invoice->details as $detail) {
             $order = $detail->order ?? null;
             if (! $order) {
-                $order = $this->order->where('code', $detail->orderCode)->with('cost')->first();
+                $order = $this->order->where('code', $detail->orderCode)->with(['cost', 'customer'])->first();
             }
             if (! $order) {
                 continue;
@@ -607,11 +617,12 @@ class InvoiceService
             $routeTotal += (float) ($order->routeAmount ?? 0);
 
             if (isset($order->cost)) {
+                $includeOnChargePph = $order->resolvesPphIncludeOnCharge($orderFallbackBaseType);
                 foreach ($order->cost as $cost) {
                     if (isset($cost->type) && strtolower($cost->type) === 'on charge') {
                         $onChargeTotal += (float) ($cost->nominal ?? 0);
-                        // Basis PPh hanya memuat biaya ditagihkan order yang ditandai kena PPh.
-                        if ($order->pph_include_on_charge ?? true) {
+                        // Basis PPh mengikuti setting per order (default dari master customer, bisa di-override).
+                        if ($includeOnChargePph) {
                             $onChargePphTotal += (float) ($cost->nominal ?? 0);
                         }
                     }
@@ -622,9 +633,6 @@ class InvoiceService
         $subtotal = $routeTotal + $onChargeTotal;
         $ppnRate = (float) ($invoice->ppnRate ?? $invoice->customer?->ppn ?? 0);
         $pphRate = (float) ($invoice->pphRate ?? $invoice->customer?->pph ?? 0);
-        $pphBaseType = in_array($invoice->pphBaseType, ['route', 'subtotal'], true)
-            ? $invoice->pphBaseType
-            : 'subtotal';
         $pphBaseAmount = $pphBaseType === 'route' ? $routeTotal : $routeTotal + $onChargePphTotal;
 
         $ppn = $invoice->usePpn ? $subtotal * ($ppnRate / 100) : 0;

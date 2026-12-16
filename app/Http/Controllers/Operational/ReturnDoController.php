@@ -399,6 +399,8 @@ class ReturnDoController extends Controller
             'route',
             'orderMaterial.material',
             'orderMaterial.unit',
+            'invoiceDetail.invoice.payments',
+            'invoiceDetail.invoice.claims',
         ])->where('code', $code)->firstOrFail();
 
         $material  = $materialSvc->findAll();
@@ -435,6 +437,8 @@ class ReturnDoController extends Controller
             ->with('cost', $cost)
             ->with('component', $component)
             ->with('customerDetailOrder', $customerDetailOrder)
+            ->with('pphOnChargeLocked', $data->isPphOnChargeLocked())
+            ->with('linkedInvoice', $data->invoiceDetail?->invoice)
             ->with('unit', $unit);
     }
 
@@ -472,12 +476,12 @@ class ReturnDoController extends Controller
             // Reuse the NotReturnDoService updateOrder logic (handles costs, fleet, route amount etc.)
             $notReturnDoSvc->updateOrder($request, $data->id, $this->title);
 
-            // Update return info
+            // Update return info (pertahankan status 5 bila order sudah difaktur)
             $returnDate = $request->returnDate ? $request->returnDate : $data->returnDate;
             $returnDescription = $request->returnDescription ?? $data->returnDescription;
 
             Order::where('code', $code)->update([
-                'status' => 4,
+                'status' => (int) $data->status === 5 ? 5 : 4,
                 'returnDate' => $returnDate,
                 'returnDescription' => $returnDescription,
             ]);

@@ -351,6 +351,8 @@ class OrderController extends Controller
         $customerDetailOrder = $this->service->getCustomerDetailOrder($data->code);
         $unit = $this->unitSvc->findAll();
 
+        $data->loadMissing(['invoiceDetail.invoice.payments', 'invoiceDetail.invoice.claims']);
+
         return view($this->view . 'edit')
             ->with('view', $this->view)
             ->with('title', $this->title)
@@ -371,6 +373,8 @@ class OrderController extends Controller
             ->with('customerDetailOrder', $customerDetailOrder)
             ->with('unit', $unit)
             ->with('hasMismatch', $hasMismatch)
+            ->with('pphOnChargeLocked', $data->isPphOnChargeLocked())
+            ->with('linkedInvoice', $data->invoiceDetail?->invoice)
             ->with('data', $data);
     }
 

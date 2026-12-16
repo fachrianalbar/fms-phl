@@ -12,12 +12,15 @@ use Carbon\Carbon;
 $attachedOrdersData = [];
 $initialTotalBase = 0;
 $initialTotalOnCharge = 0;
+$initialTotalOnChargePph = 0;
 $initialComponents = [];
+$customerDefaultBaseType = ($customerData->pphBaseType ?? 'subtotal') === 'route' ? 'route' : 'subtotal';
 
 foreach ($order as $item) {
     $bp = (float) ($item->routeAmount ?? $item->price ?? 0);
     $oc = 0;
     $costsArr = [];
+    $includeOnChargePph = $item->resolvesPphIncludeOnCharge($customerDefaultBaseType);
     if (isset($item->cost)) {
         foreach ($item->cost as $c) {
             if (isset($c->type) && strtolower($c->type) === 'on charge') {
@@ -36,6 +39,9 @@ foreach ($order as $item) {
     }
     $initialTotalBase += $bp;
     $initialTotalOnCharge += $oc;
+    if ($includeOnChargePph) {
+        $initialTotalOnChargePph += $oc;
+    }
     $attachedOrdersData[] = [
         'id' => $item->id,
         'code' => $item->code,
@@ -46,6 +52,7 @@ foreach ($order as $item) {
         'basePriceFormatted' => 'Rp ' . number_format($bp, 0, ',', '.'),
         'onCharge' => $oc,
         'onChargeFormatted' => 'Rp ' . number_format($oc, 0, ',', '.'),
+        'pphIncludeOnCharge' => $includeOnChargePph,
         'costs' => $costsArr,
         'total' => $bp + $oc,
         'totalFormatted' => 'Rp ' . number_format($bp + $oc, 0, ',', '.'),
@@ -54,8 +61,8 @@ foreach ($order as $item) {
 
 $customerPpnRate = (float) ($data->ppnRate ?? $customerData->ppn ?? 0);
 $customerPphRate = (float) ($data->pphRate ?? $customerData->pph ?? 0);
-$pphBaseType = in_array($data->pphBaseType, ['route', 'subtotal'], true) ? $data->pphBaseType : 'subtotal';
-$pphBaseAmount = $pphBaseType === 'route' ? $initialTotalBase : ($initialTotalBase + $initialTotalOnCharge);
+$pphBaseType = in_array($data->pphBaseType, ['order', 'route', 'subtotal'], true) ? $data->pphBaseType : 'subtotal';
+$pphBaseAmount = $pphBaseType === 'route' ? $initialTotalBase : ($initialTotalBase + $initialTotalOnChargePph);
 $taxLocked = $status === 1;
 $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
 @endphp
@@ -391,8 +398,9 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
                                 @endif
                                 <label class="form-label fw-semibold text-dark fs-13" for="pphBaseType">Basis Perhitungan PPh 23</label>
                                 <select class="form-select js-example-basic-single" name="pphBaseType" id="pphBaseType" required {{ $taxLocked ? 'disabled' : '' }}>
-                                    <option value="subtotal" {{ $pphBaseType === 'subtotal' ? 'selected' : '' }}>DPP Total — Tarif Rute + Biaya On Charge</option>
-                                    <option value="route" {{ $pphBaseType === 'route' ? 'selected' : '' }}>Tarif Rute Saja — On Charge tidak dikenakan PPh</option>
+                                    <option value="order" {{ $pphBaseType === 'order' ? 'selected' : '' }}>Mengikuti Setting Per Order (Default Customer)</option>
+                                    <option value="subtotal" {{ $pphBaseType === 'subtotal' ? 'selected' : '' }}>DPP Total — Tarif Rute + Biaya On Charge Kena PPh</option>
+                                    <option value="route" {{ $pphBaseType === 'route' ? 'selected' : '' }}>Tarif Rute Saja — Paksa Semua On Charge Non-PPh</option>
                                 </select>
                                 <small class="text-muted fs-11">
                                     {{ $taxLocked ? 'Pengaturan pajak dikunci karena invoice sudah memiliki pembayaran atau claim.' : 'Override ini hanya berlaku untuk invoice ini; default Customer tidak berubah.' }}
@@ -569,7 +577,14 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
                                             <td class="text-end">
                                                 @if ($ord['onCharge'] > 0)
                                                     <div class="d-flex flex-column align-items-end">
-                                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle fw-semibold mb-1">+ {{ $ord['onChargeFormatted'] }}</span>
+                                                        <div class="d-flex align-items-center mb-1">
+                                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle fw-semibold">+ {{ $ord['onChargeFormatted'] }}</span>
+                                                            @if ($ord['pphIncludeOnCharge'])
+                                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title="Biaya On Charge order ini ikut dipotong PPh">PPh</span>
+                                                            @else
+                                                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-1" title="Biaya On Charge order ini tidak dipotong PPh">Non-PPh</span>
+                                                            @endif
+                                                        </div>
                                                         <button type="button" class="btn btn-xs btn-outline-info py-0 px-2 btn-order-cost-detail"
                                                             data-code="{{ $ord['code'] }}"
                                                             data-shipment="{{ $ord['shipment'] }}"
@@ -694,7 +709,7 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
                                 </div>
 
                                 <div class="d-flex justify-content-between align-items-center mb-1" id="rowPphBase">
-                                    <span class="text-muted fs-13">Dasar PPh (<span id="summaryPphBaseLabel">{{ $pphBaseType === 'route' ? 'Tarif Rute' : 'DPP Total' }}</span>):</span>
+                                    <span class="text-muted fs-13">Dasar PPh (<span id="summaryPphBaseLabel">{{ $pphBaseType === 'route' ? 'Tarif Rute' : ($pphBaseType === 'order' ? 'Per Order' : 'DPP Total') }}</span>):</span>
                                     <span class="fw-semibold text-dark fs-14" id="summaryPphBase">Rp {{ number_format($pphBaseAmount, 0, ',', '.') }}</span>
                                 </div>
 
@@ -893,6 +908,7 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
     const customerDueDateDuration = {{ $customerDueDateDuration }};
     const totalBaseAmount = {{ $initialTotalBase }};
     const totalOnChargeAmount = {{ $initialTotalOnCharge }};
+    const totalOnChargePphAmount = {{ $initialTotalOnChargePph }};
     const subtotalDpp = totalBaseAmount + totalOnChargeAmount;
 
     let selectedOrdersToAdd = [];
@@ -907,14 +923,14 @@ $customerDueDateDuration = (int) ($customerData->dueDateDuration ?? 30);
         const usePpn = $('#usePpn').is(':checked');
         const usePph = $('#usePph').is(':checked');
         const pphBaseType = $('#pphBaseType').val() || '{{ $pphBaseType }}';
-        const pphBaseAmount = pphBaseType === 'route' ? totalBaseAmount : subtotalDpp;
+        const pphBaseAmount = pphBaseType === 'route' ? totalBaseAmount : (totalBaseAmount + totalOnChargePphAmount);
 
         const ppnAmount = usePpn && customerPpnRate > 0 ? subtotalDpp * (customerPpnRate / 100) : 0;
         const pphAmount = usePph && customerPphRate > 0 ? pphBaseAmount * (customerPphRate / 100) : 0;
         const grandTotal = subtotalDpp + ppnAmount - pphAmount;
 
         $('#summaryPpn').text((usePpn ? '+ ' : '') + formatRupiah(ppnAmount));
-        $('#summaryPphBaseLabel').text(pphBaseType === 'route' ? 'Tarif Rute' : 'DPP Total');
+        $('#summaryPphBaseLabel').text(pphBaseType === 'route' ? 'Tarif Rute' : (pphBaseType === 'order' ? 'Per Order' : 'DPP Total'));
         $('#summaryPphBase').text(formatRupiah(pphBaseAmount));
         $('#summaryPph').text((usePph ? '- ' : '') + formatRupiah(pphAmount));
         $('#summaryGrandTotal').text(formatRupiah(grandTotal));

@@ -165,6 +165,8 @@ class NotReturnDoController extends Controller
             'cost',
             'orderMaterial.material',
             'orderMaterial.unit',
+            'invoiceDetail.invoice.payments',
+            'invoiceDetail.invoice.claims',
         ])->where('code', $code)->firstOrFail();
 
         $customer = $this->customerSvc->findAll();
@@ -205,6 +207,8 @@ class NotReturnDoController extends Controller
             ->with('component', $component)
             ->with('cost', $cost)
             ->with('route', $route)
+            ->with('pphOnChargeLocked', $data->isPphOnChargeLocked())
+            ->with('linkedInvoice', $data->invoiceDetail?->invoice)
             ->with('customerDetailOrder', $customerDetailOrder);
     }
 
@@ -487,6 +491,8 @@ class NotReturnDoController extends Controller
             'customer',
             'driver',
             'route',
+            'invoiceDetail.invoice.payments',
+            'invoiceDetail.invoice.claims',
         ])->where('code', $code)->firstOrFail();
 
         $material = $this->materialSvc->findAll();
@@ -525,6 +531,8 @@ class NotReturnDoController extends Controller
             ->with('fleets', $fleet)
             ->with('unit', $unit)
             ->with('customerDetailOrder', $customerDetailOrder)
+            ->with('pphOnChargeLocked', $data->isPphOnChargeLocked())
+            ->with('linkedInvoice', $data->invoiceDetail?->invoice)
             ->with('data', $data);
     }
 

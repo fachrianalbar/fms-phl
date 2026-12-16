@@ -135,7 +135,7 @@
                                 <div class="fw-semibold text-danger fs-13">- Rp {{ number_format($row['pphAmount'], 0, ',', '.') }}</div>
                                 <small class="text-muted">
                                     {{ rtrim(rtrim(number_format($row['pphRate'], 4, ',', '.'), '0'), ',') }}%
-                                    × {{ $row['pphBaseType'] === 'route' ? 'Tarif Rute' : 'DPP Total' }}
+                                    × {{ $row['pphBaseType'] === 'route' ? 'Tarif Rute' : ($row['pphBaseType'] === 'order' ? 'Per Order' : 'DPP Total') }}
                                 </small>
                                 <div class="text-muted fs-10">Dasar: Rp {{ number_format($row['pphBaseAmount'], 0, ',', '.') }}</div>
                             </td>

@@ -222,4 +222,49 @@ class Order extends Model
     {
         return $this->hasOne(\App\Models\Finance\InvoiceDetail::class, 'orderCode', 'code');
     }
+
+    /**
+     * Tentukan apakah biaya ditagihkan (On Charge) order ini ikut basis PPh.
+     * Default mengikuti master customer (`pphBaseType !== 'route'`), namun
+     * dapat di-override per order lewat kolom `pph_include_on_charge`.
+     */
+    public function resolvesPphIncludeOnCharge(?string $fallbackBaseType = null): bool
+    {
+        if (array_key_exists('pph_include_on_charge', $this->attributes) && $this->attributes['pph_include_on_charge'] !== null) {
+            return (bool) $this->attributes['pph_include_on_charge'];
+        }
+
+        $baseType = $fallbackBaseType
+            ?? ($this->relationLoaded('customer') ? $this->customer?->pphBaseType : null)
+            ?? 'subtotal';
+
+        return $baseType !== 'route';
+    }
+
+    /**
+     * Kunci perubahan PPh biaya ditagihkan bila order sudah masuk faktur
+     * yang memiliki pembayaran atau claim, selaras dengan proteksi pajak faktur.
+     */
+    public function isPphOnChargeLocked(): bool
+    {
+        $invoice = $this->relationLoaded('invoiceDetail')
+            ? $this->invoiceDetail?->invoice
+            : $this->invoiceDetail()->with('invoice')->first()?->invoice;
+
+        if (! $invoice) {
+            return false;
+        }
+
+        $hasPayments = $invoice->relationLoaded('payments')
+            ? $invoice->payments->isNotEmpty()
+            : $invoice->payments()->exists();
+
+        if ($hasPayments) {
+            return true;
+        }
+
+        return $invoice->relationLoaded('claims')
+            ? $invoice->claims->isNotEmpty()
+            : $invoice->claims()->exists();
+    }
 }

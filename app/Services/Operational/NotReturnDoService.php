@@ -185,6 +185,18 @@ class NotReturnDoService
             $driverName = $driverCode ? Employee::where('code', $driverCode)->value('name') : null;
         }
 
+        // Kunci perubahan flag PPh biaya ditagihkan jika order sudah masuk faktur yang dibayar/claim.
+        $isPphOnChargeLocked = $order->isPphOnChargeLocked();
+        if ($isPphOnChargeLocked) {
+            $pphIncludeOnCharge = (bool) ($order->pph_include_on_charge ?? true);
+        } elseif ($request->has('pph_include_on_charge')) {
+            $pphIncludeOnCharge = $request->boolean('pph_include_on_charge');
+        } elseif ($isCustomerChanged) {
+            $pphIncludeOnCharge = ($customer?->pphBaseType ?? 'subtotal') !== 'route';
+        } else {
+            $pphIncludeOnCharge = (bool) ($order->pph_include_on_charge ?? (($customer?->pphBaseType ?? 'subtotal') !== 'route'));
+        }
+
         // Prepare update data
         $updateData = [
             'customerCode' => $request->customerCode ?? $order->customerCode,
@@ -197,6 +209,7 @@ class NotReturnDoService
             'qty' => $qty,
             'price' => $priceSingle,
             'routeAmount' => $routeAmount,
+            'pph_include_on_charge' => $pphIncludeOnCharge,
             'vendorPriceSingle' => $vendorPriceSingle,
             'vendorPrice' => $vendorPrice,
             'personalVendorPriceSingle' => $personalVendorPriceSingle,

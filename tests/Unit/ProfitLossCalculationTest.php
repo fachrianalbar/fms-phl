@@ -183,6 +183,28 @@ class ProfitLossCalculationTest extends TestCase
         $noTaxCustomerOrder = new Order(['routeAmount' => 5_000_000]);
         $noTaxCustomerOrder->setRelation('customer', new Customer(['pph' => 0]));
         $this->assertSame(0.0, $this->service->resolveOrderTax($noTaxCustomerOrder));
+
+        // 7. Order override pph_include_on_charge = true wins over customer route default
+        $overrideIncludeOrder = new Order([
+            'routeAmount' => 10_000_000,
+            'pph_include_on_charge' => true,
+        ]);
+        $overrideIncludeOrder->setRelation('customer', new Customer(['pph' => 2, 'pphBaseType' => 'route']));
+        $overrideIncludeOrder->setRelation('cost', new Collection([
+            new OrderCost(['type' => 'On Charge', 'nominal' => 300_000]),
+        ]));
+        $this->assertSame(206_000.0, $this->service->resolveOrderTax($overrideIncludeOrder));
+
+        // 8. Order override pph_include_on_charge = false wins over customer subtotal default
+        $overrideExcludeOrder = new Order([
+            'routeAmount' => 10_000_000,
+            'pph_include_on_charge' => false,
+        ]);
+        $overrideExcludeOrder->setRelation('customer', new Customer(['pph' => 2, 'pphBaseType' => 'subtotal']));
+        $overrideExcludeOrder->setRelation('cost', new Collection([
+            new OrderCost(['type' => 'On Charge', 'nominal' => 300_000]),
+        ]));
+        $this->assertSame(200_000.0, $this->service->resolveOrderTax($overrideExcludeOrder));
     }
 
     public function test_fleet_summary_handles_null_route_and_null_cost_component_safely(): void

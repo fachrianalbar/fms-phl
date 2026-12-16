@@ -435,10 +435,11 @@
                             <div class="col-12">
                                 <label class="form-label fw-semibold text-dark fs-13" for="pphBaseType">Basis Perhitungan PPh 23</label>
                                 <select class="form-select js-example-basic-single" name="pphBaseType" id="pphBaseType" required>
-                                    <option value="subtotal">DPP Total — Tarif Rute + Biaya On Charge</option>
-                                    <option value="route">Tarif Rute Saja — On Charge tidak dikenakan PPh</option>
+                                    <option value="order" selected>Mengikuti Setting Per Order (Default Customer)</option>
+                                    <option value="subtotal">DPP Total — Tarif Rute + Biaya On Charge Kena PPh</option>
+                                    <option value="route">Tarif Rute Saja — Paksa Semua On Charge Non-PPh</option>
                                 </select>
-                                <small class="text-muted fs-11">Mengikuti default Customer dan dapat diubah khusus untuk invoice ini sebelum diterbitkan.</small>
+                                <small class="text-muted fs-11" id="pphBaseTypeHelp">Default mengikuti master Customer dan menghormati override pada masing-masing order.</small>
                             </div>
                         </div>
 
@@ -753,6 +754,7 @@
         let subtotal = 0;
         let totalBase = 0;
         let totalOnCharge = 0;
+        let totalOnChargePph = 0;
         let componentsMap = {};
 
         orderCodes.forEach(code => {
@@ -760,10 +762,14 @@
             const p = Number(item.price || 0);
             const bp = Number(item.basePrice || 0);
             const oc = Number(item.onCharge || 0);
+            const includeOnChargePph = item.pphIncludeOnCharge !== false;
 
             subtotal += p;
             totalBase += bp;
             totalOnCharge += oc;
+            if (includeOnChargePph) {
+                totalOnChargePph += oc;
+            }
 
             if (item.costs && Array.isArray(item.costs)) {
                 item.costs.forEach(c => {
@@ -779,8 +785,8 @@
 
         const usePpn = $('#usePpn').is(':checked');
         const usePph = $('#usePph').is(':checked');
-        const pphBaseType = $('#pphBaseType').val() || 'subtotal';
-        const pphBaseAmount = pphBaseType === 'route' ? totalBase : subtotal;
+        const pphBaseType = $('#pphBaseType').val() || 'order';
+        const pphBaseAmount = pphBaseType === 'route' ? totalBase : (totalBase + totalOnChargePph);
 
         const ppnAmount = usePpn && customerPpnRate > 0 ? subtotal * (customerPpnRate / 100) : 0;
         const pphAmount = usePph && customerPphRate > 0 ? pphBaseAmount * (customerPphRate / 100) : 0;
@@ -795,7 +801,7 @@
         $('#summaryOnCharge').text((totalOnCharge > 0 ? '+ ' : '') + formatRupiah(totalOnCharge));
         $('#summarySubtotal').text(formatRupiah(subtotal));
         $('#summaryPpn').text((usePpn ? '+ ' : '') + formatRupiah(ppnAmount));
-        $('#summaryPphBaseLabel').text(pphBaseType === 'route' ? 'Tarif Rute' : 'DPP Total');
+        $('#summaryPphBaseLabel').text(pphBaseType === 'route' ? 'Tarif Rute' : (pphBaseType === 'order' ? 'Per Order' : 'DPP Total'));
         $('#summaryPphBase').text(formatRupiah(pphBaseAmount));
         $('#summaryPph').text((usePph ? '- ' : '') + formatRupiah(pphAmount));
         $('#summaryGrandTotal').text(formatRupiah(grandTotal));
@@ -990,12 +996,13 @@
             const price = Number($(this).data('price') || 0);
             const basePrice = Number($(this).data('base-price') || 0);
             const onCharge = Number($(this).data('on-charge') || 0);
+            const pphIncludeOnCharge = String($(this).data('pph-include-on-charge')) !== '0';
             const shipment = $(this).data('shipment') || code;
             const plate = $(this).data('plate') || '';
             const costs = $(this).data('costs') || [];
 
             if ($(this).is(':checked')) {
-                selectedOrdersMap[code] = { price, basePrice, onCharge, shipment, plate, costs };
+                selectedOrdersMap[code] = { price, basePrice, onCharge, pphIncludeOnCharge, shipment, plate, costs };
                 $(this).closest('tr').addClass('selected-row');
             } else {
                 delete selectedOrdersMap[code];
@@ -1030,13 +1037,14 @@
                 const price = Number(chk.data('price') || 0);
                 const basePrice = Number(chk.data('base-price') || 0);
                 const onCharge = Number(chk.data('on-charge') || 0);
+                const pphIncludeOnCharge = String(chk.data('pph-include-on-charge')) !== '0';
                 const shipment = chk.data('shipment') || code;
                 const plate = chk.data('plate') || '';
                 const costs = chk.data('costs') || [];
 
                 chk.prop('checked', targetState);
                 if (targetState) {
-                    selectedOrdersMap[code] = { price, basePrice, onCharge, shipment, plate, costs };
+                    selectedOrdersMap[code] = { price, basePrice, onCharge, pphIncludeOnCharge, shipment, plate, costs };
                     chk.closest('tr').addClass('selected-row');
                 } else {
                     delete selectedOrdersMap[code];
@@ -1057,13 +1065,14 @@
                 const price = Number(chk.data('price') || 0);
                 const basePrice = Number(chk.data('base-price') || 0);
                 const onCharge = Number(chk.data('on-charge') || 0);
+                const pphIncludeOnCharge = String(chk.data('pph-include-on-charge')) !== '0';
                 const shipment = chk.data('shipment') || code;
                 const plate = chk.data('plate') || '';
                 const costs = chk.data('costs') || [];
 
                 chk.prop('checked', isChecked);
                 if (isChecked) {
-                    selectedOrdersMap[code] = { price, basePrice, onCharge, shipment, plate, costs };
+                    selectedOrdersMap[code] = { price, basePrice, onCharge, pphIncludeOnCharge, shipment, plate, costs };
                     chk.closest('tr').addClass('selected-row');
                 } else {
                     delete selectedOrdersMap[code];
@@ -1298,7 +1307,9 @@
             // Read customer tax rates
             customerPpnRate = data.ppn !== null && data.ppn !== undefined && data.ppn !== '' ? Number(data.ppn) : 0;
             customerPphRate = data.pph !== null && data.pph !== undefined && data.pph !== '' ? Number(data.pph) : 0;
-            $('#pphBaseType').val(data.pphBaseType === 'route' ? 'route' : 'subtotal').trigger('change');
+            const defaultBaseLabel = data.pphBaseType === 'route' ? 'Tarif Rute Saja' : 'DPP Total (Tarif Rute + On Charge)';
+            $('#pphBaseType').val('order').trigger('change');
+            $('#pphBaseTypeHelp').text('Default master customer: ' + defaultBaseLabel + '. Override PPh pada tiap order otomatis berlaku.');
 
             // Update tax badges and labels
             $('#ppnLabel').text(customerPpnRate > 0 ? `PPN (${customerPpnRate}%)` : 'PPN (0% / Non-PPN)');

@@ -135,14 +135,38 @@
                                 <input class="form-control" name="notes" id="notes" type="text"
                                     placeholder="{{ __('menu_order.notes') }}" value="{{ $data->notes }}">
                             </div>
+                            @php
+                                $pphOnChargeLocked = $pphOnChargeLocked ?? false;
+                                $linkedInvoice = $linkedInvoice ?? null;
+                                $pphIncludeOnCharge = (bool) old('pph_include_on_charge', $data->resolvesPphIncludeOnCharge());
+                                $linkedInvoiceLabel = $linkedInvoice ? ($linkedInvoice->invoiceNumber ?: $linkedInvoice->code) : null;
+                            @endphp
                             <div class="col-md-6">
-                                <label class="form-label" for="pph_include_on_charge">Biaya Ditagihkan Kena PPh</label>
+                                <label class="form-label" for="pph_include_on_charge">
+                                    Biaya Ditagihkan Kena PPh
+                                    @if ($pphOnChargeLocked)
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle ms-1">
+                                            <i class="mdi mdi-lock-outline me-1"></i>Terkunci
+                                        </span>
+                                    @endif
+                                </label>
                                 <div class="form-check form-switch mt-2">
-                                    <input type="hidden" name="pph_include_on_charge" value="0">
-                                    <input class="form-check-input" type="checkbox" name="pph_include_on_charge" id="pph_include_on_charge" value="1" @checked($data->pph_include_on_charge ?? true)>
+                                    @if ($pphOnChargeLocked)
+                                        <input type="hidden" name="pph_include_on_charge" value="{{ $pphIncludeOnCharge ? '1' : '0' }}">
+                                        <input class="form-check-input" type="checkbox" id="pph_include_on_charge" value="1" @checked($pphIncludeOnCharge) disabled>
+                                    @else
+                                        <input type="hidden" name="pph_include_on_charge" value="0">
+                                        <input class="form-check-input" type="checkbox" name="pph_include_on_charge" id="pph_include_on_charge" value="1" @checked($pphIncludeOnCharge)>
+                                    @endif
                                     <label class="form-check-label" for="pph_include_on_charge">Ya, biaya tambahan (on charge) ikut dipotong PPh</label>
                                 </div>
-                                <small class="text-muted">Default mengikuti setting PPh customer. Matikan bila hanya ongkos angkut yang kena PPh.</small>
+                                @if ($pphOnChargeLocked)
+                                    <small class="text-warning-emphasis d-block">Pengaturan PPh terkunci karena faktur <strong>{{ $linkedInvoiceLabel }}</strong> sudah memiliki pembayaran atau claim.</small>
+                                @elseif ($linkedInvoiceLabel)
+                                    <small class="text-muted">Default mengikuti setting PPh customer. Order ini sudah masuk faktur <strong>{{ $linkedInvoiceLabel }}</strong> — hitung ulang faktur setelah mengubah pengaturan ini.</small>
+                                @else
+                                    <small class="text-muted">Default mengikuti setting PPh customer. Matikan bila hanya ongkos angkut yang kena PPh.</small>
+                                @endif
                             </div>
 
 
@@ -158,7 +182,7 @@
                                         {{ __('general.choose') }}...
                                     </option>
                                     @foreach ($customer as $item)
-                                        <option value="{{ $item->code }}" data-id="{{ $item->id }}"
+                                        <option value="{{ $item->code }}" data-id="{{ $item->id }}" data-pph-base-type="{{ $item->pphBaseType ?? 'subtotal' }}"
                                             {{ $data->customerCode == $item->code ? 'selected' : '' }}>
                                             {{ $item->code . ' - ' . $item->name }}
                                         </option>
@@ -995,9 +1019,20 @@
             checkAndLoadRoute();
         });
 
+        let currentCustomerCode = "{{ $data->customerCode }}";
+
         $('#customerCode').on('change', function() {
             let customerCode = $(this).val();
             let customerId = $('#customerCode option:selected').data('id');
+
+            if (customerCode && customerCode !== currentCustomerCode) {
+                currentCustomerCode = customerCode;
+                const $pphSwitch = $('#pph_include_on_charge');
+                if ($pphSwitch.length && !$pphSwitch.prop('disabled')) {
+                    const baseType = $('#customerCode option:selected').data('pph-base-type');
+                    $pphSwitch.prop('checked', baseType !== 'route');
+                }
+            }
 
             $.get("/ajax/order-shipment-format/" + customerId, function(data) {
                 $('#shipmentNumber').val(String(data).toUpperCase());

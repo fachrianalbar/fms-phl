@@ -316,7 +316,7 @@
                             <select class="js-example-basic-single" name="customerCode" id="customerCode" required="">
                                 <option selected="" disabled="" value="">{{ __('general.choose') }}...</option>
                                 @foreach ($customer as $item)
-                                    <option value="{{ $item->code }}" data-id="{{ $item->id }}" {{ $data->customerCode == $item->code ? 'selected' : '' }}>
+                                    <option value="{{ $item->code }}" data-id="{{ $item->id }}" data-pph-base-type="{{ $item->pphBaseType ?? 'subtotal' }}" {{ $data->customerCode == $item->code ? 'selected' : '' }}>
                                         {{ $item->code . ' - ' . $item->name }}
                                     </option>
                                 @endforeach
@@ -651,6 +651,55 @@
                     </div>
                 </div>
                 <div class="card-body">
+                    @php
+                        $pphOnChargeLocked = $pphOnChargeLocked ?? false;
+                        $linkedInvoice = $linkedInvoice ?? null;
+                        $pphIncludeOnCharge = (bool) old('pph_include_on_charge', $data->resolvesPphIncludeOnCharge());
+                        $linkedInvoiceLabel = $linkedInvoice ? ($linkedInvoice->invoiceNumber ?: $linkedInvoice->code) : null;
+                    @endphp
+                    <div class="toggle-master-price-box mb-3 p-3">
+                        <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                            <label class="form-label-custom mb-0" for="pph_include_on_charge">
+                                <i class="mdi mdi-percent-outline text-primary"></i> Biaya Ditagihkan (OB / On Charge) Kena PPh
+                            </label>
+                            @if ($pphOnChargeLocked)
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                                    <i class="mdi mdi-lock-outline me-1"></i>Terkunci
+                                </span>
+                            @endif
+                        </div>
+                        <div class="form-check form-switch mt-2 mb-1">
+                            @if ($pphOnChargeLocked)
+                                <input type="hidden" name="pph_include_on_charge" value="{{ $pphIncludeOnCharge ? '1' : '0' }}">
+                                <input class="form-check-input" type="checkbox" id="pph_include_on_charge" value="1"
+                                    style="width: 2.5em; height: 1.3em;"
+                                    @checked($pphIncludeOnCharge) disabled>
+                            @else
+                                <input type="hidden" name="pph_include_on_charge" value="0">
+                                <input class="form-check-input" type="checkbox" name="pph_include_on_charge" id="pph_include_on_charge" value="1"
+                                    style="cursor: pointer; width: 2.5em; height: 1.3em;"
+                                    @checked($pphIncludeOnCharge)>
+                            @endif
+                            <label class="form-check-label fw-semibold text-body ms-2" for="pph_include_on_charge"
+                                style="{{ $pphOnChargeLocked ? '' : 'cursor: pointer; user-select: none;' }}">
+                                Ya, biaya tambahan (on charge) ikut dipotong PPh
+                            </label>
+                        </div>
+                        @if ($pphOnChargeLocked)
+                            <small class="text-warning-emphasis d-block">
+                                <i class="mdi mdi-lock-outline me-1"></i>Pengaturan PPh terkunci karena faktur <strong>{{ $linkedInvoiceLabel }}</strong> sudah memiliki pembayaran atau claim.
+                            </small>
+                        @elseif ($linkedInvoiceLabel)
+                            <small class="text-muted d-block">
+                                Default mengikuti setting PPh customer. Order ini sudah masuk faktur <strong>{{ $linkedInvoiceLabel }}</strong> — hitung ulang faktur setelah mengubah pengaturan ini agar nominal PPh faktur ikut terbarui.
+                            </small>
+                        @else
+                            <small class="text-muted d-block">
+                                Default mengikuti setting PPh customer. Matikan bila hanya ongkos angkut yang kena PPh.
+                            </small>
+                        @endif
+                    </div>
+
                     @include('operational.not-return-do.components.cost-edit')
                 </div>
             </div>
@@ -995,6 +1044,12 @@
                 return;
             }
             currentCustomerCode = customerCode;
+
+            const $pphSwitch = $('#pph_include_on_charge');
+            if ($pphSwitch.length && !$pphSwitch.prop('disabled')) {
+                const baseType = $('#customerCode option:selected').data('pph-base-type');
+                $pphSwitch.prop('checked', baseType !== 'route');
+            }
 
             if (customerId) {
                 $.get("{{ url('ajax/order-shipment-format') }}/" + customerId, function(data) {

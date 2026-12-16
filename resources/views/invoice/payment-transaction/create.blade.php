@@ -759,7 +759,7 @@
             var formattedPpn = formatRupiah(inv.ppnAmount);
             var formattedPph = formatRupiah(inv.pphAmount);
             var formattedPphBase = formatRupiah(inv.pphBaseAmount);
-            var pphBaseLabel = inv.pphBaseType === 'route' ? 'Tarif Rute' : 'DPP Total';
+            var pphBaseLabel = inv.pphBaseType === 'route' ? 'Tarif Rute' : (inv.pphBaseType === 'order' ? 'Per Order' : 'DPP Total');
             var formattedBilling = formatRupiah(inv.totalBilling);
             var formattedPaid = formatRupiah(inv.totalPaid + inv.totalClaim);
             var formattedRemaining = formatRupiah(inv.remaining);

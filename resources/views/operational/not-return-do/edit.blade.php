@@ -121,6 +121,37 @@ use App\Models\Data\Route;
                             <input class="form-control" name="notes" id="notes" type="text"
                                 placeholder="{{ __('menu_order.notes') }}" value="{{ $data->notes }}">
                         </div>
+                        @php
+                            $pphOnChargeLocked = $pphOnChargeLocked ?? false;
+                            $linkedInvoice = $linkedInvoice ?? null;
+                            $pphIncludeOnCharge = (bool) old('pph_include_on_charge', $data->resolvesPphIncludeOnCharge());
+                            $linkedInvoiceLabel = $linkedInvoice ? ($linkedInvoice->invoiceNumber ?: $linkedInvoice->code) : null;
+                        @endphp
+                        <div class="col-md-6 mt-3">
+                            <label class="form-label" for="pph_include_on_charge">
+                                Biaya Ditagihkan (OB / On Charge) Kena PPh
+                                @if ($pphOnChargeLocked)
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle ms-1">
+                                        <i class="mdi mdi-lock-outline me-1"></i>Terkunci
+                                    </span>
+                                @endif
+                            </label>
+                            <div class="form-check form-switch mt-2">
+                                @if ($pphOnChargeLocked)
+                                    <input type="hidden" name="pph_include_on_charge" value="{{ $pphIncludeOnCharge ? '1' : '0' }}">
+                                    <input class="form-check-input" type="checkbox" id="pph_include_on_charge" value="1" @checked($pphIncludeOnCharge) disabled>
+                                @else
+                                    <input type="hidden" name="pph_include_on_charge" value="0">
+                                    <input class="form-check-input" type="checkbox" name="pph_include_on_charge" id="pph_include_on_charge" value="1" @checked($pphIncludeOnCharge)>
+                                @endif
+                                <label class="form-check-label" for="pph_include_on_charge">Ya, biaya tambahan (on charge) ikut dipotong PPh</label>
+                            </div>
+                            @if ($pphOnChargeLocked)
+                                <small class="text-warning-emphasis d-block">Terkunci karena faktur <strong>{{ $linkedInvoiceLabel }}</strong> sudah memiliki pembayaran atau claim.</small>
+                            @else
+                                <small class="text-muted">Default mengikuti setting PPh customer. Matikan bila hanya ongkos angkut yang kena PPh.</small>
+                            @endif
+                        </div>
                     </div>
 
                     <div class="row mt-4">
@@ -133,7 +164,7 @@ use App\Models\Data\Route;
                                     {{ __('general.choose') }}...
                                 </option>
                                 @foreach ($customer as $item)
-                                <option value="{{ $item->code }}" data-id="{{ $item->id }}"
+                                <option value="{{ $item->code }}" data-id="{{ $item->id }}" data-pph-base-type="{{ $item->pphBaseType ?? 'subtotal' }}"
                                     {{ $data->customerCode == $item->code ? 'selected' : '' }}>
                                     {{ $item->code . ' - ' . $item->name }}
                                 </option>

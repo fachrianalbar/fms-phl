@@ -126,7 +126,7 @@ class DirectPaymentService
         } else {
             if (isset($order->customer->pph)) {
                 $pphPercent = (float) $order->customer->pph;
-                $pphBase = ($order->pph_include_on_charge ?? true) ? $subtotal : $cost;
+                $pphBase = $order->resolvesPphIncludeOnCharge() ? $subtotal : $cost;
                 $pph = $pphBase * ($pphPercent / 100);
             }
         }
@@ -206,8 +206,15 @@ class DirectPaymentService
         $additionalCost = (float) collect($order->cost ?? [])
             ->filter(fn ($c) => strtolower(trim((string) ($c->type ?? ''))) === 'on charge')
             ->sum(fn ($c) => (float) ($c->nominal ?? 0));
+        $dpp = $cost + $additionalCost;
+        $pphBase = $order->resolvesPphIncludeOnCharge() ? $dpp : $cost;
 
-        return ['cost' => $cost, 'additional' => $additionalCost, 'dpp' => $cost + $additionalCost];
+        return [
+            'cost' => $cost,
+            'additional' => $additionalCost,
+            'dpp' => $dpp,
+            'pph_base' => $pphBase,
+        ];
     }
 
     /**
@@ -227,6 +234,7 @@ class DirectPaymentService
 
         $billingByOrder = [];
         $totalDpp = 0;
+        $totalPphBase = 0;
         $invalidOrders = [];
 
         foreach ($payments as $payment) {
@@ -237,9 +245,11 @@ class DirectPaymentService
                     'cost' => (float) ($payment->cost ?? 0),
                     'additional' => (float) ($payment->additional_cost ?? 0),
                     'dpp' => (float) ($payment->cost ?? 0) + (float) ($payment->additional_cost ?? 0),
+                    'pph_base' => (float) ($payment->cost ?? 0) + (float) ($payment->additional_cost ?? 0),
                 ];
 
             $dpp = (int) round($billing['dpp']);
+            $pphBase = (int) round($billing['pph_base']);
 
             if ($dpp < 0) {
                 $invalidOrders[] = $payment->orderCode;
@@ -249,8 +259,10 @@ class DirectPaymentService
                 'cost' => $billing['cost'],
                 'additional' => $billing['additional'],
                 'dpp' => $dpp,
+                'pph_base' => $pphBase,
             ];
             $totalDpp += $dpp;
+            $totalPphBase += $pphBase;
         }
 
         $plan = [
@@ -280,7 +292,7 @@ class DirectPaymentService
         }
 
         $ppnAmount = (int) round($totalDpp * $ppnRate / 100);
-        $pphAmount = (int) round($totalDpp * $pphRate / 100);
+        $pphAmount = (int) round($totalPphBase * $pphRate / 100);
 
         $plan['ppn_amount'] = $ppnAmount;
         $plan['pph_amount'] = $pphAmount;
@@ -293,8 +305,9 @@ class DirectPaymentService
         }
 
         $weights = array_map(fn ($row) => $row['dpp'], $billingByOrder);
+        $pphWeights = array_map(fn ($row) => $row['pph_base'], $billingByOrder);
         $ppnShares = $this->distributeProportionally($ppnAmount, $weights, $totalDpp);
-        $pphShares = $this->distributeProportionally($pphAmount, $weights, $totalDpp);
+        $pphShares = $this->distributeProportionally($pphAmount, $pphWeights, $totalPphBase);
         $claimShares = $this->distributeProportionally($claimAmount, $weights, $totalDpp);
 
         foreach ($payments as $payment) {
@@ -359,7 +372,7 @@ class DirectPaymentService
     public function syncNotaFromOrders(string $notaNumber, string $title = 'Direct Payment'): array
     {
         $payments = $this->service->newQuery()
-            ->with('order.cost')
+            ->with(['order.cost', 'order.customer'])
             ->where('nota_number', $notaNumber)
             ->orderBy('orderCode')
             ->orderBy('id')
@@ -572,11 +585,14 @@ class DirectPaymentService
         $customerPpnPercent = isset($data->customer->ppn) ? (float) $data->customer->ppn : 0;
         $customerPphPercent = isset($data->customer->pph) ? (float) $data->customer->pph : 0;
 
+        $includeOnChargePph = $data->resolvesPphIncludeOnCharge();
+
         if (isset($data->orderPayment)) {
             if (isset($data->orderPayment->cost) && (float) $data->orderPayment->cost > 0) {
                 $cost = (float) $data->orderPayment->cost;
             }
             $additional_cost = (float) ($data->orderPayment->additional_cost ?? 0);
+            $pphBase = $includeOnChargePph ? ($cost + $additional_cost) : $cost;
 
             $ppn = isset($data->orderPayment->ppn)
                 ? (float) $data->orderPayment->ppn
@@ -584,14 +600,15 @@ class DirectPaymentService
 
             $pph = isset($data->orderPayment->pph)
                 ? (float) $data->orderPayment->pph
-                : ($customerPphPercent > 0 ? ($cost + $additional_cost) * ($customerPphPercent / 100) : 0);
+                : ($customerPphPercent > 0 ? $pphBase * ($customerPphPercent / 100) : 0);
 
             $ppn_percent = isset($data->orderPayment->ppn_percent) ? (float) $data->orderPayment->ppn_percent : null;
             $pph_percent = isset($data->orderPayment->pph_percent) ? (float) $data->orderPayment->pph_percent : null;
         } else {
             $additional_cost = (float) $data->cost->filter(fn($c) => strtolower($c->type ?? '') === 'on charge')->sum('nominal');
+            $pphBase = $includeOnChargePph ? ($cost + $additional_cost) : $cost;
             $ppn = $customerPpnPercent > 0 ? ($cost + $additional_cost) * ($customerPpnPercent / 100) : 0;
-            $pph = $customerPphPercent > 0 ? ($cost + $additional_cost) * ($customerPphPercent / 100) : 0;
+            $pph = $customerPphPercent > 0 ? $pphBase * ($customerPphPercent / 100) : 0;
             $ppn_percent = null;
             $pph_percent = null;
         }
@@ -842,26 +859,30 @@ class DirectPaymentService
 
         $notaNumber = $this->generateNotaNumber('DP');
 
-        // DPP tiap order = routeAmount + biaya on-charge (atau additional_cost
-        // tersimpan bila order_payment sudah ada).
+        // DPP tiap order = routeAmount + biaya on-charge; basis PPh mengikuti override per order.
         $dppByOrder = [];
+        $pphBaseByOrder = [];
         $totalDpp = 0;
+        $totalPphBase = 0;
         foreach ($orderCodes as $orderCode) {
             $order = $orders->firstWhere('code', $orderCode);
             $fin = $this->orderFinancials($order);
             $dpp = (int) round($fin['subtotal']);
+            $pphBase = (int) round($order->resolvesPphIncludeOnCharge() ? $fin['subtotal'] : $fin['cost']);
 
             if ($dpp < 0) {
                 throw new \DomainException('Nilai DPP order tidak valid.', 422);
             }
 
             $dppByOrder[$orderCode] = $dpp;
+            $pphBaseByOrder[$orderCode] = $pphBase;
             $totalDpp += $dpp;
+            $totalPphBase += $pphBase;
         }
 
-        // Nominal pajak dihitung dari total DPP berdasarkan rate yang diinput.
+        // Nominal pajak dihitung dari total DPP (PPN) dan total basis PPh per order (PPh).
         $ppnAmount = (int) round($totalDpp * $ppnRate / 100);
-        $pphAmount = (int) round($totalDpp * $pphRate / 100);
+        $pphAmount = (int) round($totalPphBase * $pphRate / 100);
 
         // Validasi: total bayar (DPP + PPN − PPh − Claim) tidak boleh negatif
         $grandTotal = $totalDpp + $ppnAmount - $pphAmount - $claimAmount;
@@ -871,7 +892,7 @@ class DirectPaymentService
 
         // Distribusi nominal pajak & claim proporsional ke tiap order (largest remainder).
         $ppnShares = $this->distributeProportionally($ppnAmount, $dppByOrder, $totalDpp);
-        $pphShares = $this->distributeProportionally($pphAmount, $dppByOrder, $totalDpp);
+        $pphShares = $this->distributeProportionally($pphAmount, $pphBaseByOrder, $totalPphBase);
         $claimShares = $this->distributeProportionally($claimAmount, $dppByOrder, $totalDpp);
 
         $logPayment = null;
