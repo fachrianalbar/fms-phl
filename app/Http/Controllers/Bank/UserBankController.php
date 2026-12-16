@@ -287,6 +287,7 @@ class UserBankController extends Controller
                     'bank_name' => $bankName,
                     'account_number' => $bank->accountNumber ?? '',
                     'account_name' => $bank->accountName ?? '',
+                    'rekening_type' => strtolower(trim((string) ($bank->rekening_type ?? ''))),
                     'balance' => (float) ($bank->liveMutation?->balance ?? 0),
                 ];
             });

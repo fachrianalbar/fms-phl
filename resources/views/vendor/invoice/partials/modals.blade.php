@@ -886,7 +886,7 @@
                             <option value="" disabled>-- Loading data bank --</option>
                         </select>
                         <small class="form-text text-muted"><i class="mdi mdi-information-outline me-1"></i>Pilih
-                            rekening perusahaan yang dituju untuk pembayaran nota ini</small>
+                            rekening tujuan pembayaran yang akan dicetak pada nota ini</small>
                     </div>
                 </div>
 

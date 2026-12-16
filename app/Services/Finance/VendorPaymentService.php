@@ -18,6 +18,12 @@ class VendorPaymentService
 {
     use LogActivity;
 
+    private const COMPANY_FUND_SOURCE_BANK_BY_FORMAT = [
+        'PHL' => 'PT PUTRI HOKI LOGISTIK',
+        'WTMS' => 'PT WIJAYA TRANS MAKMUR SEJAHTERA',
+        'P' => 'HENDRI WIJAYA',
+    ];
+
     protected $service;
 
     protected $order;
@@ -720,6 +726,46 @@ class VendorPaymentService
             }
         }
 
+        $orderFormats = $vendorPayments
+            ->map(fn ($vendorPayment) => $this->normalizeCompanyFormat($vendorPayment->order?->customer?->company?->format))
+            ->filter(fn ($format) => $format !== '')
+            ->unique()
+            ->values();
+
+        if ($orderFormats->count() > 1) {
+            throw new \DomainException(
+                'Nota yang dipilih berasal dari perusahaan berbeda ('.$orderFormats->implode(', ').'). Satu pembayaran hanya dapat memakai satu rekening sumber dana, silakan bayar terpisah per perusahaan.',
+                422
+            );
+        }
+
+        if ($orderFormats->count() === 1) {
+            $format = $orderFormats->first();
+            $expectedAccountName = self::COMPANY_FUND_SOURCE_BANK_BY_FORMAT[$format] ?? null;
+
+            if ($expectedAccountName !== null) {
+                $matchingCompanyBanks = $this->userBank->newQuery()
+                    ->where('type', 2)
+                    ->get()
+                    ->filter(function ($bank) use ($expectedAccountName) {
+                        if (strtoupper(trim((string) ($bank->accountName ?? ''))) !== $expectedAccountName) {
+                            return false;
+                        }
+
+                        $rekeningType = strtolower(trim((string) ($bank->rekening_type ?? '')));
+
+                        return $rekeningType === '' || $rekeningType === 'internal';
+                    });
+
+                if ($matchingCompanyBanks->isNotEmpty() && ! $matchingCompanyBanks->contains('code', $userBank->code)) {
+                    throw new \DomainException(
+                        'Rekening sumber dana untuk nota perusahaan '.$format.' harus menggunakan rekening internal '.$expectedAccountName.'.',
+                        422
+                    );
+                }
+            }
+        }
+
         $batchCode = GenerateCode::generateUniqueCode('FVB', 'vendor_payment_batch');
         $fullyPaidCount = 0;
         $partialCount = 0;
@@ -774,10 +820,11 @@ class VendorPaymentService
                 $newRemainingAmount = max(0, $billingAmount - $newPaidAmount);
                 $paymentStatus = $newRemainingAmount === 0 ? 'paid' : 'partial';
 
+                // user_bank_code pada vendor_payment menyimpan rekening tujuan nota (cetak PDF)
+                // sehingga TIDAK ditimpa saat pembayaran; sumber dana dicatat di history, batch & mutation.
                 $vendorPayment->update([
                     'date' => $request->date,
                     'code' => $batchCode,
-                    'user_bank_code' => $userBank->code,
                     'description' => $request->description,
                     'paid_amount' => $newPaidAmount,
                     'remaining_amount' => $newRemainingAmount,
@@ -1119,10 +1166,11 @@ class VendorPaymentService
             $lastHistory = $remainingHistories->first();
             $paymentStatus = $remainingAmount === 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'pending');
 
+            // Pertahankan user_bank_code (rekening tujuan nota untuk cetak PDF)
+            // agar pembatalan pembayaran tidak menghilangkan rekening tujuan pada nota.
             $payment->update([
                 'date' => $lastHistory?->payment_date,
                 'code' => $lastHistory?->batch_code,
-                'user_bank_code' => $lastHistory?->user_bank_code,
                 'description' => $lastHistory?->description,
                 'paid_amount' => $paidAmount,
                 'remaining_amount' => $remainingAmount,
@@ -1215,7 +1263,7 @@ class VendorPaymentService
         $userBank = $this->userBank->where('code', $userBankCode)->first();
 
         if (! $userBank || (int) $userBank->type !== 2) {
-            throw new \DomainException('Rekening sumber dana perusahaan tidak valid.', 422);
+            throw new \DomainException('Rekening tujuan pembayaran nota tidak valid.', 422);
         }
 
         // Ambil semua order terpilih dengan relasi customer, company, dan fleet
@@ -1395,6 +1443,13 @@ class VendorPaymentService
         }
 
         return $notaNumber;
+    }
+
+    private function normalizeCompanyFormat(?string $format): string
+    {
+        $normalized = strtoupper(trim((string) $format));
+
+        return $normalized === 'WT' ? 'WTMS' : $normalized;
     }
 
     /**

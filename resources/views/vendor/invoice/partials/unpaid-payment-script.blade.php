@@ -105,6 +105,12 @@
         return 'Belum dibayar';
     }
 
+    function normalizeOrderFormat(format) {
+        const normalized = String(format || '').toUpperCase().trim();
+
+        return normalized === 'WT' ? 'WTMS' : normalized;
+    }
+
     function readPaymentCheckbox(checkbox) {
         return {
             notaNumber: String(checkbox.attr('data-nota-number') || ''),
@@ -116,7 +122,7 @@
                 return code !== '';
             }),
             orderCount: Number(checkbox.attr('data-order-count') || 0),
-            orderFormat: String(checkbox.attr('data-order-format') || '').toUpperCase().trim(),
+            orderFormat: normalizeOrderFormat(checkbox.attr('data-order-format')),
             fleetCompanyCode: String(checkbox.attr('data-fleet-company-code') || ''),
             paymentStatus: String(checkbox.attr('data-payment-status') || 'pending'),
             checkboxType: 'payment',
@@ -247,12 +253,15 @@
                         const label = (bank.bank_name || 'Bank') + ' · ' + (bank.account_number || '-') + ' · ' + (bank.account_name || '-');
                         const option = new Option(label, bank.code || '', false, false);
                         option.dataset.accountName = bank.account_name || '';
+                        option.dataset.rekeningType = String(bank.rekening_type || '').toLowerCase().trim();
                         bankSelect.append(option);
                     });
                     paymentBanksLoaded = true;
                     bankSelect.prop('disabled', false);
                     autoSelectPaymentBank();
-                    setBankLoadingState(response.length + ' rekening tersedia.', false);
+                    if (!paymentBankLocked) {
+                        setBankLoadingState(response.length + ' rekening tersedia.', false);
+                    }
                 } else {
                     bankSelect.append(new Option('Tidak ada rekening perusahaan', '', false, false));
                     setBankLoadingState('Tidak ada rekening perusahaan yang dapat digunakan.', true);
@@ -274,46 +283,64 @@
         });
     }
 
-        // Rekening sumber dana otomatis per perusahaan order (format PHL/WTMS/P),
-        // dicocokkan persis ke nama rekening internal.
-        const COMPANY_BANK_BY_FORMAT = {
-            'PHL': 'PT PUTRI HOKI LOGISTIK',
-            'WTMS': 'PT WIJAYA TRANS MAKMUR SEJAHTERA',
-            'P': 'HENDRI WIJAYA',
-        };
+    // Rekening sumber dana otomatis per perusahaan order (format PHL/WTMS/P),
+    // dicocokkan persis ke nama rekening internal.
+    const COMPANY_BANK_BY_FORMAT = {
+        'PHL': 'PT PUTRI HOKI LOGISTIK',
+        'WTMS': 'PT WIJAYA TRANS MAKMUR SEJAHTERA',
+        'P': 'HENDRI WIJAYA',
+    };
 
-        function findBankOptionByAccountName(selectEl, accountName) {
-            const target = String(accountName || '').trim().toUpperCase();
-            let found = '';
-            selectEl.find('option').each(function () {
-                const name = String(this.dataset.accountName || '').trim().toUpperCase();
-                if (name !== '' && name === target) {
-                    found = this.value;
-                    return false;
-                }
-            });
-            return found;
-        }
+    function findBankOptionByAccountName(selectEl, accountName) {
+        const target = String(accountName || '').trim().toUpperCase();
+        let internalMatch = '';
+        let fallbackMatch = '';
 
-        let paymentBankLocked = false;
+        selectEl.find('option').each(function () {
+            const name = String(this.dataset.accountName || '').trim().toUpperCase();
+            if (name === '' || name !== target) {
+                return;
+            }
 
-        function autoSelectPaymentBank() {
-            const bankSelect = $('#userBankCode');
-            const formats = [...new Set(selectedPaymentItems().map(function (item) {
-                return String(item.orderFormat || '').toUpperCase().trim();
-            }).filter(function (f) { return f !== ''; }))];
+            const rekeningType = String(this.dataset.rekeningType || '').toLowerCase().trim();
+            if (rekeningType === 'internal') {
+                internalMatch = this.value;
+                return false;
+            }
 
-            paymentBankLocked = false;
-            if (formats.length === 1 && COMPANY_BANK_BY_FORMAT[formats[0]]) {
-                const code = findBankOptionByAccountName(bankSelect, COMPANY_BANK_BY_FORMAT[formats[0]]);
-                if (code !== '') {
-                    bankSelect.val(code).trigger('change');
-                    paymentBankLocked = true;
-                    bankSelect.prop('disabled', true).trigger('change.select2');
-                    setBankLoadingState('Rekening otomatis sesuai perusahaan order (' + formats[0] + ').', false);
-                }
+            if (fallbackMatch === '') {
+                fallbackMatch = this.value;
+            }
+        });
+
+        return internalMatch || fallbackMatch;
+    }
+
+    let paymentBankLocked = false;
+    let paymentBankLockedFormat = '';
+
+    function autoSelectPaymentBank() {
+        const bankSelect = $('#userBankCode');
+        const formats = [...new Set(selectedPaymentItems().map(function (item) {
+            return normalizeOrderFormat(item.orderFormat);
+        }).filter(function (f) { return f !== ''; }))];
+
+        paymentBankLocked = false;
+        paymentBankLockedFormat = '';
+
+        if (formats.length === 1 && COMPANY_BANK_BY_FORMAT[formats[0]]) {
+            const code = findBankOptionByAccountName(bankSelect, COMPANY_BANK_BY_FORMAT[formats[0]]);
+            if (code !== '') {
+                paymentBankLocked = true;
+                paymentBankLockedFormat = formats[0];
+                setBankLoadingState('Rekening otomatis sesuai perusahaan order (' + formats[0] + ').', false);
+                bankSelect.val(code).prop('disabled', true).trigger('change');
+                return;
             }
         }
+
+        bankSelect.prop('disabled', !paymentBanksLoaded || paymentSubmissionInFlight).trigger('change.select2');
+    }
 
     function renderPaymentAllocations() {
         const body = $('#paymentAllocationBody').empty();
@@ -433,16 +460,23 @@
         $('#userBankCode').toggleClass('is-invalid', paymentBanksLoaded && !bankSelected).attr('aria-invalid', bankSelected ? 'false' : 'true');
         $('#submitPaymentBtn').prop('disabled', !ready);
 
-        if (bankSelected) {
-            $('#paymentBankStatus')
-                .text('Rekening siap digunakan.')
-                .toggleClass('text-danger', false)
-                .toggleClass('text-success', true);
-        } else {
-            $('#paymentBankStatus')
-                .text('Pilih rekening sumber dana.')
-                .toggleClass('text-danger', false)
-                .toggleClass('text-success', false);
+        if (paymentBanksLoaded) {
+            if (bankSelected && paymentBankLocked) {
+                $('#paymentBankStatus')
+                    .text('Rekening otomatis sesuai perusahaan order (' + paymentBankLockedFormat + ').')
+                    .toggleClass('text-danger', false)
+                    .toggleClass('text-success', true);
+            } else if (bankSelected) {
+                $('#paymentBankStatus')
+                    .text('Rekening siap digunakan.')
+                    .toggleClass('text-danger', false)
+                    .toggleClass('text-success', true);
+            } else {
+                $('#paymentBankStatus')
+                    .text('Pilih rekening sumber dana.')
+                    .toggleClass('text-danger', false)
+                    .toggleClass('text-success', false);
+            }
         }
 
         let hint = 'Siap diproses sebagai satu batch pembayaran.';
@@ -888,7 +922,7 @@
             }
 
             const selectedFormats = [...new Set(items.map(function (item) {
-                return String(item.orderFormat || '').toUpperCase().trim();
+                return normalizeOrderFormat(item.orderFormat);
             }).filter(function (f) { return f !== ''; }))];
             if (selectedFormats.length > 1) {
                 Swal.fire({
@@ -900,6 +934,8 @@
             }
 
             paymentRequestKey = generateRequestKey();
+            paymentBankLocked = false;
+            paymentBankLockedFormat = '';
             items.forEach(function(item) {
                 item.allocationAmount = item.remainingAmount;
             });

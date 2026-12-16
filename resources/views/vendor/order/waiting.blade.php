@@ -429,9 +429,7 @@
                     if (Array.isArray(response) && response.length > 0) {
                         response.forEach(function (bank) {
                             const bankLabel = (bank.bank_name || 'Unknown Bank') + ' - ' + (bank.account_number || '-') + ' (' + (bank.account_name || '-') + ')';
-                            const option = new Option(bankLabel, bank.code || '');
-                            option.dataset.accountName = bank.account_name || '';
-                            bankSelect.append(option);
+                            bankSelect.append(new Option(bankLabel, bank.code || ''));
                         });
                     } else {
                         bankSelect.append(new Option('Tidak ada data bank', '', false, false));
@@ -812,29 +810,8 @@
                 notaModalState.subtotal = totals.billing;
                 updateNotaTaxCalculation();
 
-                // Auto-select rekening sumber dana sesuai perusahaan order + kunci (read-only).
-                const notaBankSelect = $('#notaUserBankCode');
-                notaBankSelect.prop('disabled', false);
-                const notaFormat = String(notaOrders[0].orderFormat || '').toUpperCase().trim();
-                const notaBankMap = {
-                    'PHL': 'PT PUTRI HOKI LOGISTIK',
-                    'WTMS': 'PT WIJAYA TRANS MAKMUR SEJAHTERA',
-                    'P': 'HENDRI WIJAYA',
-                };
-                let notaBankCode = '';
-                if (notaBankMap[notaFormat]) {
-                    const targetName = notaBankMap[notaFormat].toUpperCase();
-                    notaBankSelect.find('option').each(function () {
-                        if (String(this.dataset.accountName || '').trim().toUpperCase() === targetName) {
-                            notaBankCode = this.value;
-                            return false;
-                        }
-                    });
-                }
-                notaBankSelect.val(notaBankCode).trigger('change');
-                if (notaBankCode !== '') {
-                    notaBankSelect.prop('disabled', true).trigger('change.select2');
-                }
+                // Reset pilihan rekening tujuan pembayaran nota dan pastikan dapat dipilih bebas.
+                $('#notaUserBankCode').prop('disabled', false).val('').trigger('change');
 
                 // Populate hidden inputs
                 const container = $('#notaOrderCodesContainer').empty();
@@ -1035,17 +1012,10 @@
                         // Nonaktifkan tombol submit agar tidak ada klik ganda
                         $('#generate-nota-form button[type="submit"]').prop('disabled', true);
 
-                        // Select bank terkunci (disabled) tidak ikut FormData: aktifkan sesaat.
-                        const lockedBankSelect = $('#notaUserBankCode');
-                        const bankWasLocked = lockedBankSelect.prop('disabled');
-                        lockedBankSelect.prop('disabled', false);
-                        const notaFormData = new FormData($('#generate-nota-form')[0]);
-                        lockedBankSelect.prop('disabled', bankWasLocked);
-
                         $.ajax({
                             url: $('#generate-nota-form').attr('action'),
                             type: 'POST',
-                            data: notaFormData,
+                            data: new FormData($('#generate-nota-form')[0]),
                             processData: false,
                             contentType: false,
                             dataType: 'json',
