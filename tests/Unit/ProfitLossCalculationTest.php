@@ -311,13 +311,13 @@ class ProfitLossCalculationTest extends TestCase
         $this->assertSame(4_075_000.0, $summary['netProfit']);
     }
 
-    public function test_costs_split_into_operational_salary_commission_and_on_charge_twin_excluded(): void
+    public function test_costs_split_into_operational_salary_commission_and_off_charge_counts_as_cost(): void
     {
         $order = new Order(['vendorPrice' => 5_000_000, 'qty' => 1]);
         $order->setRelation('route', new Route(['price' => 5_000_000]));
         $order->setRelation('cost', new Collection([
             new OrderCost(['type' => 'On Charge', 'componentName' => 'Ongkos Bongkar', 'nominal' => 200_000]),
-            // Kembaran Off Charge komponen yang ditagihkan: tidak dihitung sebagai biaya.
+            // Biaya asli (off charge) komponen yang ditagihkan: tetap masuk Biaya Order.
             new OrderCost(['type' => 'Off Charge', 'componentName' => 'Ongkos Bongkar', 'nominal' => 200_000]),
             new OrderCost(['type' => 'Off Charge', 'componentName' => 'Gaji Sopir', 'nominal' => 300_000]),
             new OrderCost(['type' => 'Off Charge', 'componentName' => 'Komisi Agen', 'nominal' => 50_000]),
@@ -332,10 +332,10 @@ class ProfitLossCalculationTest extends TestCase
         $summary = $this->service->calculateFleetSummary($fleet, new Collection());
 
         $this->assertSame(5_200_000.0, $summary['basicSales']);
-        $this->assertSame(75_000.0, $summary['operationalCost']);
+        $this->assertSame(275_000.0, $summary['operationalCost']);
         $this->assertSame(300_000.0, $summary['salaryCost']);
         $this->assertSame(50_000.0, $summary['commissionCost']);
-        $this->assertSame(425_000.0, $summary['orderCost']);
-        $this->assertSame(4_775_000.0, $summary['netProfit']);
+        $this->assertSame(625_000.0, $summary['orderCost']);
+        $this->assertSame(4_575_000.0, $summary['netProfit']);
     }
 }

@@ -267,21 +267,12 @@ class ProfitLossService
             $basicSales += $this->resolveOrderVendorSales($order);
             $basicAllowance += $this->calculateOrderAllowance($order);
 
-            // Biaya ditagihkan (on charge) hanya masuk omset. Baris Off Charge
-            // kembaran komponen yang sama tidak dihitung lagi sebagai biaya.
-            $onChargeNames = collect($order->cost ?? [])
-                ->filter(fn ($cost) => strtolower(trim((string) ($cost->type ?? ''))) === 'on charge')
-                ->map(fn ($cost) => strtolower(trim((string) ($cost->componentName ?? ''))))
-                ->filter(fn (string $name) => $name !== '')
-                ->all();
-
+            // Biaya ditagihkan (on charge) masuk omset; biaya off charge
+            // (biaya asli) masuk Biaya Order/Gaji/Komisi.
             foreach ($order->cost ?? [] as $cost) {
                 $nominal = (float) ($cost->nominal ?? 0);
                 if (strtolower(trim((string) ($cost->type ?? ''))) === 'on charge') {
                     $basicSales += $nominal;
-                    continue;
-                }
-                if (in_array(strtolower(trim((string) ($cost->componentName ?? ''))), $onChargeNames, true)) {
                     continue;
                 }
                 match ($this->classifyOrderCostBucket($cost)) {
@@ -378,8 +369,7 @@ class ProfitLossService
             )
             ->pluck('total', 'fleetCode');
 
-        $twinExclusion = "(TRIM(COALESCE(order_cost.componentName, '')) = '' OR NOT EXISTS (SELECT 1 FROM order_cost oc2 WHERE oc2.orderCode = order_cost.orderCode AND LOWER(TRIM(COALESCE(oc2.componentName, ''))) = LOWER(TRIM(COALESCE(order_cost.componentName, ''))) AND LOWER(TRIM(COALESCE(oc2.type, ''))) = 'on charge'))";
-        $offCharge = "LOWER(TRIM(COALESCE(order_cost.type, ''))) != 'on charge' AND {$twinExclusion}";
+        $offCharge = "LOWER(TRIM(COALESCE(order_cost.type, ''))) != 'on charge'";
         $isCommission = "(LOWER(TRIM(COALESCE(cc.type, ''))) = 'commission' OR LOWER(COALESCE(order_cost.componentName, '')) LIKE '%komisi%')";
         $isSalary = "(LOWER(TRIM(COALESCE(cc.type, ''))) = 'salary' OR LOWER(COALESCE(order_cost.componentName, '')) LIKE '%gaji%')";
 
