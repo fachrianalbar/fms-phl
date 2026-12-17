@@ -130,7 +130,7 @@ class ProfitLossReportTest extends TestCase
         ]));
         $excelResponse->assertOk();
         $this->assertStringContainsString(
-            'Laporan-Laba-Rugi.xlsx',
+            'Laporan-Laba-Rugi-Per-Mobil.xlsx',
             (string) $excelResponse->headers->get('content-disposition')
         );
     }
@@ -154,12 +154,16 @@ class ProfitLossReportTest extends TestCase
         $this->assertSame('PT Armada Satu', $payload['data'][0]['company_name']);
         $this->assertSame('4.150.000', $payload['data'][0]['basic_sales']);
         $this->assertSame('420.000', $payload['data'][0]['order_cost']);
+        $this->assertSame('0', $payload['data'][0]['salary_cost']);
+        $this->assertSame('0', $payload['data'][0]['commission_cost']);
         $this->assertSame('300.000', $payload['data'][0]['maintenance']);
         $this->assertSame('80.000', $payload['data'][0]['tax']);
         $this->assertSame('3.350.000', $payload['data'][0]['net_profit']);
 
         $this->assertEquals(4_150_000, $payload['summary']['basicSales']);
         $this->assertEquals(420_000, $payload['summary']['orderCost']);
+        $this->assertEquals(420_000, $payload['summary']['operationalCost']);
+        $this->assertEquals(0, $payload['summary']['salaryCost']);
         $this->assertEquals(300_000, $payload['summary']['maintenance']);
         $this->assertEquals(80_000, $payload['summary']['tax']);
         $this->assertEquals(3_350_000, $payload['summary']['netProfit']);
@@ -208,11 +212,45 @@ class ProfitLossReportTest extends TestCase
             ->assertJson([
                 'basicSales' => 4_150_000,
                 'orderCost' => 420_000,
+                'salaryCost' => 0,
+                'commissionCost' => 0,
                 'maintenance' => 300_000,
                 'tax' => 80_000,
                 'netProfit' => 3_350_000,
                 'totalMargin' => 3_350_000,
             ]);
+    }
+
+    public function test_excel_export_writes_numeric_cells_that_sum_to_total(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        \Maatwebsite\Excel\Facades\Excel::store(
+            new \App\Exports\ProfitLossReport(new \Illuminate\Http\Request(['fleetCompanyCode' => $this->companyA->code])),
+            'pl-numeric-check.xlsx',
+            'local'
+        );
+
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load(storage_path('app/pl-numeric-check.xlsx'))->getActiveSheet();
+        $totalRow = $sheet->getHighestRow();
+
+        // Komisi 120.000 harus numerik 120000, bukan teks "120.000" yang terparse 120.
+        $found = false;
+        for ($r = 3; $r < $totalRow; $r++) {
+            if ($sheet->getCell("B{$r}")->getValue() === 'B 1111 AAA') {
+                $this->assertSame(420000.0, (float) $sheet->getCell("E{$r}")->getValue());
+                $found = true;
+            }
+        }
+        $this->assertTrue($found);
+
+        foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $col) {
+            $sum = 0.0;
+            for ($r = 3; $r < $totalRow; $r++) {
+                $sum += (float) $sheet->getCell("{$col}{$r}")->getValue();
+            }
+            $this->assertEqualsWithDelta((float) $sheet->getCell("{$col}{$totalRow}")->getValue(), $sum, 0.01, "Kolom {$col} tidak cocok dengan total");
+        }
     }
 
     public function test_profit_loss_sql_and_eloquent_summaries_match_for_uninvoiced_customer_pph_fallback(): void
@@ -681,7 +719,8 @@ class ProfitLossReportTest extends TestCase
         OrderCost::create([
             'code' => 'OC-02',
             'orderCode' => $order1->code,
-            'componentType' => $allowanceComp->code,
+            'componentType' => 'CC-TOL',
+            'componentName' => 'Tol & Parkir',
             'nominal' => 120_000,
             'type' => 'Operational',
         ]);

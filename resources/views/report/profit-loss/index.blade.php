@@ -440,8 +440,8 @@
                         <i class="mdi mdi-chart-line text-primary fs-20"></i>
                         {{ $title }}
                     </h4>
-                    <small class="text-muted">Ringkasan penjualan dasar, biaya order, biaya perawatan, pajak (PPh), dan laba
-                        bersih per armada.</small>
+                    <small class="text-muted">Ringkasan penjualan dasar, biaya order, gaji, komisi, biaya perawatan, pajak (PPh), dan laba
+                        bersih per mobil.</small>
                 </div>
 
                 <div class="d-flex align-items-center gap-2">
@@ -460,7 +460,7 @@
                 @include('partials.alert')
 
                 {{-- KPI Summary Cards --}}
-                <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4">
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
                     <div class="col">
                         <div class="summary-card summary-sales">
                             <i class="mdi mdi-cash-plus float-end fs-22 opacity-50"></i>
@@ -473,6 +473,20 @@
                             <i class="mdi mdi-truck-delivery-outline float-end fs-22 opacity-50"></i>
                             <h5>Biaya Order</h5>
                             <h3 class="font-monospace" id="kpi-order-cost">Rp 0</h3>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="summary-card summary-order-cost">
+                            <i class="mdi mdi-account-cash-outline float-end fs-22 opacity-50"></i>
+                            <h5>Gaji</h5>
+                            <h3 class="font-monospace" id="kpi-salary-cost">Rp 0</h3>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="summary-card summary-order-cost">
+                            <i class="mdi mdi-hand-coin-outline float-end fs-22 opacity-50"></i>
+                            <h5>Komisi</h5>
+                            <h3 class="font-monospace" id="kpi-commission-cost">Rp 0</h3>
                         </div>
                     </div>
                     <div class="col">
@@ -565,13 +579,13 @@
 
                 {{-- Table --}}
                 <div class="table-responsive custom-scrollbar" tabindex="0" role="region"
-                    aria-label="Tabel Laporan Laba Rugi">
+                    aria-label="Tabel Laporan Laba Rugi Per Mobil">
                     <table class="table align-middle w-100 nowrap mb-0" id="dt">
                         <thead>
                             <tr>
                                 <th colspan="4" class="text-center">Data Kendaraan</th>
                                 <th colspan="1" class="text-center">Penjualan (A)</th>
-                                <th colspan="2" class="text-center">Biaya (B)</th>
+                                <th colspan="4" class="text-center">Biaya (B)</th>
                                 <th colspan="1" class="text-center">Pajak (C)</th>
                                 <th colspan="1" class="text-center">Laba Bersih (A - B - C)</th>
                             </tr>
@@ -582,6 +596,8 @@
                                 <th>Perusahaan Kendaraan</th>
                                 <th class="text-end">Penjualan Dasar</th>
                                 <th class="text-end">Biaya Order</th>
+                                <th class="text-end">Gaji</th>
+                                <th class="text-end">Komisi</th>
                                 <th class="text-end">Biaya Perawatan</th>
                                 <th class="text-end">Pajak (PPh)</th>
                                 <th class="text-end">Laba Bersih</th>
@@ -593,6 +609,8 @@
                                 <td colspan="4" class="text-end">Jumlah Total</td>
                                 <td class="text-end font-monospace" id="tfoot-basic-sales">Rp 0</td>
                                 <td class="text-end font-monospace" id="tfoot-order-cost">Rp 0</td>
+                                <td class="text-end font-monospace" id="tfoot-salary-cost">Rp 0</td>
+                                <td class="text-end font-monospace" id="tfoot-commission-cost">Rp 0</td>
                                 <td class="text-end font-monospace" id="tfoot-maintenance">Rp 0</td>
                                 <td class="text-end font-monospace" id="tfoot-tax">Rp 0</td>
                                 <td class="text-end font-monospace" id="tfoot-net-profit">Rp 0</td>
@@ -676,19 +694,25 @@
             function updateSummaryTotals(summary) {
                 if (!summary) return;
                 const basicSales = formatCurrency(summary.basicSales);
-                const orderCost = formatCurrency(summary.orderCost);
+                const orderCost = formatCurrency(summary.operationalCost);
+                const salaryCost = formatCurrency(summary.salaryCost);
+                const commissionCost = formatCurrency(summary.commissionCost);
                 const maintenance = formatCurrency(summary.maintenance);
                 const tax = formatCurrency(summary.tax);
                 const netProfit = formatCurrency(summary.netProfit);
 
                 $('#kpi-basic-sales').text(basicSales);
                 $('#kpi-order-cost').text(orderCost);
+                $('#kpi-salary-cost').text(salaryCost);
+                $('#kpi-commission-cost').text(commissionCost);
                 $('#kpi-maintenance').text(maintenance);
                 $('#kpi-tax').text(tax);
                 $('#kpi-net-profit').text(netProfit);
 
                 $('#tfoot-basic-sales').text(basicSales);
                 $('#tfoot-order-cost').text(orderCost);
+                $('#tfoot-salary-cost').text(salaryCost);
+                $('#tfoot-commission-cost').text(commissionCost);
                 $('#tfoot-maintenance').text(maintenance);
                 $('#tfoot-tax').text(tax);
                 $('#tfoot-net-profit').text(netProfit);
@@ -729,6 +753,20 @@
                         }
                     },
                     {
+                        data: 'salary_cost',
+                        className: 'text-end align-middle font-monospace',
+                        render: function (data, type) {
+                            return type === 'display' ? formatServerNominal(data) : data;
+                        }
+                    },
+                    {
+                        data: 'commission_cost',
+                        className: 'text-end align-middle font-monospace',
+                        render: function (data, type) {
+                            return type === 'display' ? formatServerNominal(data) : data;
+                        }
+                    },
+                    {
                         data: 'maintenance',
                         className: 'text-end align-middle font-monospace',
                         render: function (data, type) {
@@ -751,8 +789,8 @@
                     }
                 ],
                 columnDefs: [
-                    { searchable: false, targets: [0, 1, 4, 5, 6, 7, 8] },
-                    { orderable: false, targets: [0, 1, 3, 4, 5, 6, 7, 8] }
+                    { searchable: false, targets: [0, 1, 4, 5, 6, 7, 8, 9, 10] },
+                    { orderable: false, targets: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10] }
                 ],
                 order: [[2, 'asc']],
                 language: {

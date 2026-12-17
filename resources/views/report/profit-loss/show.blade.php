@@ -520,7 +520,7 @@
                 </div>
 
                 {{-- Kartu Ringkasan KPI (5 Metrik) --}}
-                <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3">
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3">
                     <div class="col">
                         <div class="summary-card summary-sales">
                             <i class="mdi mdi-cash-plus float-end fs-22 opacity-50"></i>
@@ -533,6 +533,20 @@
                             <i class="mdi mdi-truck-delivery-outline float-end fs-22 opacity-50"></i>
                             <h5>Biaya Order</h5>
                             <h3 class="font-monospace orderCost">Rp {{ number_format($orderCost, 0, ',', '.') }}</h3>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="summary-card summary-order-cost">
+                            <i class="mdi mdi-account-cash-outline float-end fs-22 opacity-50"></i>
+                            <h5>Gaji</h5>
+                            <h3 class="font-monospace salaryCost">Rp {{ number_format($salaryCost, 0, ',', '.') }}</h3>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="summary-card summary-order-cost">
+                            <i class="mdi mdi-hand-coin-outline float-end fs-22 opacity-50"></i>
+                            <h5>Komisi</h5>
+                            <h3 class="font-monospace commissionCost">Rp {{ number_format($commissionCost, 0, ',', '.') }}</h3>
                         </div>
                     </div>
                     <div class="col">
@@ -765,6 +779,8 @@
                     success: function(response) {
                         $('.basicSales').text(formatCurrency(response.basicSales));
                         $('.orderCost').text(formatCurrency(response.orderCost));
+                        $('.salaryCost').text(formatCurrency(response.salaryCost));
+                        $('.commissionCost').text(formatCurrency(response.commissionCost));
                         $('.maintenance').text(formatCurrency(response.maintenance));
                         $('.taxAmount').text(formatCurrency(response.tax));
                         $('.netProfit').text(formatCurrency(response.netProfit));

@@ -57,7 +57,7 @@ class ProfitLossService
             },
             'orders.customer',
             'orders.route.routeDetail.costComponent',
-            'orders.cost',
+            'orders.cost.costComponent',
             'orders.invoiceDetail.invoice.details.order.cost',
             'orders.orderPayment',
             'maintenances.details.item',
@@ -231,6 +231,25 @@ class ProfitLossService
     /**
      * Calculate full profit & loss summary metrics for a fleet.
      */
+    /**
+     * Kelompokkan biaya order: gaji, komisi, atau operasional.
+     * Mengikuti tipe komponen master, dengan fallback nama komponen.
+     */
+    protected function classifyOrderCostBucket($cost): string
+    {
+        $masterType = strtolower(trim((string) ($cost->costComponent?->type ?? '')));
+        $name = strtolower(trim((string) ($cost->componentName ?? '')));
+
+        if ($masterType === 'commission' || str_contains($name, 'komisi')) {
+            return 'commission';
+        }
+        if ($masterType === 'salary' || str_contains($name, 'gaji')) {
+            return 'salary';
+        }
+
+        return 'other';
+    }
+
     public function calculateFleetSummary(Fleet $fleet, ?Collection $tonaseBonuses = null): array
     {
         $tonaseBonuses ??= ($this->tonaseBonuses ??= TonaseBonus::all());
@@ -238,6 +257,8 @@ class ProfitLossService
         $basicSales = 0.0;
         $basicAllowance = 0.0;
         $additionalCost = 0.0;
+        $salaryCost = 0.0;
+        $commissionCost = 0.0;
         $tonase = 0.0;
         $tax = 0.0;
         $invoiceWeightCache = [];
@@ -246,13 +267,28 @@ class ProfitLossService
             $basicSales += $this->resolveOrderVendorSales($order);
             $basicAllowance += $this->calculateOrderAllowance($order);
 
+            // Biaya ditagihkan (on charge) hanya masuk omset. Baris Off Charge
+            // kembaran komponen yang sama tidak dihitung lagi sebagai biaya.
+            $onChargeNames = collect($order->cost ?? [])
+                ->filter(fn ($cost) => strtolower(trim((string) ($cost->type ?? ''))) === 'on charge')
+                ->map(fn ($cost) => strtolower(trim((string) ($cost->componentName ?? ''))))
+                ->filter(fn (string $name) => $name !== '')
+                ->all();
+
             foreach ($order->cost ?? [] as $cost) {
                 $nominal = (float) ($cost->nominal ?? 0);
                 if (strtolower(trim((string) ($cost->type ?? ''))) === 'on charge') {
                     $basicSales += $nominal;
-                } else {
-                    $additionalCost += $nominal;
+                    continue;
                 }
+                if (in_array(strtolower(trim((string) ($cost->componentName ?? ''))), $onChargeNames, true)) {
+                    continue;
+                }
+                match ($this->classifyOrderCostBucket($cost)) {
+                    'salary' => $salaryCost += $nominal,
+                    'commission' => $commissionCost += $nominal,
+                    default => $additionalCost += $nominal,
+                };
             }
 
             $orderQty = (float) ($order->qty ?? 0);
@@ -273,13 +309,17 @@ class ProfitLossService
             }
         }
 
-        $orderCost = $basicAllowance + $additionalCost + $tonase;
+        $operationalCost = $basicAllowance + $additionalCost + $tonase;
+        $orderCost = $operationalCost + $salaryCost + $commissionCost;
         $netProfit = $basicSales - $orderCost - $maintenance - $tax;
 
         return [
             'basicSales' => $basicSales,
             'basicAllowance' => $basicAllowance,
             'additionalCost' => $additionalCost,
+            'operationalCost' => $operationalCost,
+            'salaryCost' => $salaryCost,
+            'commissionCost' => $commissionCost,
             'tonase' => $tonase,
             'orderCost' => $orderCost,
             'maintenance' => $maintenance,
@@ -302,6 +342,9 @@ class ProfitLossService
 
         $emptyTotals = [
             'basicSales' => 0.0,
+            'operationalCost' => 0.0,
+            'salaryCost' => 0.0,
+            'commissionCost' => 0.0,
             'orderCost' => 0.0,
             'maintenance' => 0.0,
             'tax' => 0.0,
@@ -335,13 +378,24 @@ class ProfitLossService
             )
             ->pluck('total', 'fleetCode');
 
+        $twinExclusion = "(TRIM(COALESCE(order_cost.componentName, '')) = '' OR NOT EXISTS (SELECT 1 FROM order_cost oc2 WHERE oc2.orderCode = order_cost.orderCode AND LOWER(TRIM(COALESCE(oc2.componentName, ''))) = LOWER(TRIM(COALESCE(order_cost.componentName, ''))) AND LOWER(TRIM(COALESCE(oc2.type, ''))) = 'on charge'))";
+        $offCharge = "LOWER(TRIM(COALESCE(order_cost.type, ''))) != 'on charge' AND {$twinExclusion}";
+        $isCommission = "(LOWER(TRIM(COALESCE(cc.type, ''))) = 'commission' OR LOWER(COALESCE(order_cost.componentName, '')) LIKE '%komisi%')";
+        $isSalary = "(LOWER(TRIM(COALESCE(cc.type, ''))) = 'salary' OR LOWER(COALESCE(order_cost.componentName, '')) LIKE '%gaji%')";
+
         $orderCostByFleet = $orderBaseQuery()
             ->join('order_cost', 'order_cost.orderCode', '=', 'o.code')
+            ->leftJoin('cost_component as cc', function ($join) {
+                $join->on('cc.code', '=', 'order_cost.componentType')
+                    ->whereNull('cc.deleted_at');
+            })
             ->groupBy('o.fleetCode')
             ->select(
                 'o.fleetCode',
                 DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(order_cost.type, ''))) = 'on charge' THEN COALESCE(order_cost.nominal, 0) ELSE 0 END) as on_charge_total"),
-                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(order_cost.type, ''))) != 'on charge' THEN COALESCE(order_cost.nominal, 0) ELSE 0 END) as off_charge_total")
+                DB::raw("SUM(CASE WHEN {$offCharge} AND {$isCommission} THEN COALESCE(order_cost.nominal, 0) ELSE 0 END) as commission_total"),
+                DB::raw("SUM(CASE WHEN {$offCharge} AND NOT {$isCommission} AND {$isSalary} THEN COALESCE(order_cost.nominal, 0) ELSE 0 END) as salary_total"),
+                DB::raw("SUM(CASE WHEN {$offCharge} AND NOT {$isCommission} AND NOT {$isSalary} THEN COALESCE(order_cost.nominal, 0) ELSE 0 END) as off_charge_total")
             )
             ->get()
             ->keyBy('fleetCode');
@@ -406,8 +460,11 @@ class ProfitLossService
             $basicSales = (float) ($basicSalesByFleet->get($fleetCode, 0.0)) + $onCharge;
             $basicAllowance = (float) ($basicAllowanceByFleet->get($fleetCode, 0.0));
             $additionalCost = (float) ($costAgg->off_charge_total ?? 0.0);
+            $salaryCost = (float) ($costAgg->salary_total ?? 0.0);
+            $commissionCost = (float) ($costAgg->commission_total ?? 0.0);
             $tonase = (float) ($tonaseByFleet[$fleetCode] ?? 0.0);
-            $orderCost = $basicAllowance + $additionalCost + $tonase;
+            $operationalCost = $basicAllowance + $additionalCost + $tonase;
+            $orderCost = $operationalCost + $salaryCost + $commissionCost;
             $maintenance = (float) ($maintenanceByFleet->get($fleetCode, 0.0));
             $tax = (float) ($taxByFleet[$fleetCode] ?? 0.0);
             $netProfit = $basicSales - $orderCost - $maintenance - $tax;
@@ -416,6 +473,9 @@ class ProfitLossService
                 'basicSales' => $basicSales,
                 'basicAllowance' => $basicAllowance,
                 'additionalCost' => $additionalCost,
+                'operationalCost' => $operationalCost,
+                'salaryCost' => $salaryCost,
+                'commissionCost' => $commissionCost,
                 'tonase' => $tonase,
                 'orderCost' => $orderCost,
                 'maintenance' => $maintenance,
@@ -424,6 +484,9 @@ class ProfitLossService
             ];
 
             $totals['basicSales'] += $basicSales * $count;
+            $totals['operationalCost'] += $operationalCost * $count;
+            $totals['salaryCost'] += $salaryCost * $count;
+            $totals['commissionCost'] += $commissionCost * $count;
             $totals['orderCost'] += $orderCost * $count;
             $totals['maintenance'] += $maintenance * $count;
             $totals['tax'] += $tax * $count;
@@ -748,6 +811,9 @@ class ProfitLossService
 
         $grandTotals = [
             'basicSales' => 0.0,
+            'operationalCost' => 0.0,
+            'salaryCost' => 0.0,
+            'commissionCost' => 0.0,
             'orderCost' => 0.0,
             'maintenance' => 0.0,
             'tax' => 0.0,
@@ -758,6 +824,9 @@ class ProfitLossService
             $summary = $this->calculateFleetSummary($fleet, $tonaseBonuses);
 
             $grandTotals['basicSales'] += $summary['basicSales'];
+            $grandTotals['operationalCost'] += $summary['operationalCost'];
+            $grandTotals['salaryCost'] += $summary['salaryCost'];
+            $grandTotals['commissionCost'] += $summary['commissionCost'];
             $grandTotals['orderCost'] += $summary['orderCost'];
             $grandTotals['maintenance'] += $summary['maintenance'];
             $grandTotals['tax'] += $summary['tax'];

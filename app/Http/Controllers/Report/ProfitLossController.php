@@ -32,7 +32,7 @@ class ProfitLossController extends Controller
         ProfitLossService $profitLossSvc
     ) {
         $this->service = $profitLossSvc;
-        $this->title = 'Laporan Laba Rugi';
+        $this->title = 'Laporan Laba Rugi Per Mobil';
         $this->view = 'report.profit-loss.';
         $this->fleetSvc = $fleetSvc;
     }
@@ -70,7 +70,9 @@ class ProfitLossController extends Controller
             ->with('view', $this->view)
             ->with('data', $data)
             ->with('basicSales', $summary['basicSales'])
-            ->with('orderCost', $summary['orderCost'])
+            ->with('orderCost', $summary['operationalCost'])
+            ->with('salaryCost', $summary['salaryCost'])
+            ->with('commissionCost', $summary['commissionCost'])
             ->with('maintenance', $summary['maintenance'])
             ->with('tax', $summary['tax'])
             ->with('netProfit', $summary['netProfit'])
@@ -285,6 +287,9 @@ class ProfitLossController extends Controller
                 'basicSales' => 0.0,
                 'basicAllowance' => 0.0,
                 'additionalCost' => 0.0,
+                'operationalCost' => 0.0,
+                'salaryCost' => 0.0,
+                'commissionCost' => 0.0,
                 'tonase' => 0.0,
                 'orderCost' => 0.0,
                 'maintenance' => 0.0,
@@ -319,7 +324,13 @@ class ProfitLossController extends Controller
                     return number_format($getSummary($row)['tonase'], 0, ',', '.');
                 })
                 ->addColumn('order_cost', function ($row) use ($getSummary) {
-                    return number_format($getSummary($row)['orderCost'], 0, ',', '.');
+                    return number_format($getSummary($row)['operationalCost'], 0, ',', '.');
+                })
+                ->addColumn('salary_cost', function ($row) use ($getSummary) {
+                    return number_format($getSummary($row)['salaryCost'], 0, ',', '.');
+                })
+                ->addColumn('commission_cost', function ($row) use ($getSummary) {
+                    return number_format($getSummary($row)['commissionCost'], 0, ',', '.');
                 })
                 ->addColumn('maintenance', function ($row) use ($getSummary) {
                     return number_format($getSummary($row)['maintenance'], 0, ',', '.');
@@ -351,6 +362,8 @@ class ProfitLossController extends Controller
                     'additional_cost',
                     'tonase',
                     'order_cost',
+                    'salary_cost',
+                    'commission_cost',
                     'maintenance',
                     'tax',
                     'net_profit',
@@ -365,7 +378,7 @@ class ProfitLossController extends Controller
 
     public function excelProfitLoss(Request $request)
     {
-        return Excel::download(new ProfitLossReport($request), 'Laporan-Laba-Rugi.xlsx');
+        return Excel::download(new ProfitLossReport($request), 'Laporan-Laba-Rugi-Per-Mobil.xlsx');
     }
 
     public function pdfProfitLoss(Request $request)
@@ -396,7 +409,7 @@ class ProfitLossController extends Controller
             [
                 'rows' => $exportData['rows'],
                 'grandTotals' => $exportData['grandTotals'],
-                'title' => 'Laporan Laba Rugi Per Armada',
+                'title' => 'Laporan Laba Rugi Per Mobil',
                 'filterSummary' => $filterSummary,
                 'printedAt' => now(),
             ],
@@ -419,7 +432,9 @@ class ProfitLossController extends Controller
 
         return response()->json([
             'basicSales' => $summary['basicSales'],
-            'orderCost' => $summary['orderCost'],
+            'orderCost' => $summary['operationalCost'],
+            'salaryCost' => $summary['salaryCost'],
+            'commissionCost' => $summary['commissionCost'],
             'maintenance' => $summary['maintenance'],
             'tax' => $summary['tax'],
             'netProfit' => $summary['netProfit'],

@@ -123,7 +123,7 @@ class MenuSeeder extends Seeder
         // ── REPORT ────────────────────────────────────────────────────────
         ['code' => 'ORDER_DETAIL', 'name' => 'Order Detail', 'nama' => 'Detail Order', 'parentCode' => 'REPORT', 'url' => 'report/order-detail', 'sort' => 1],
         ['code' => 'OVERALL_REPORT', 'name' => 'Overall Report', 'nama' => 'Laporan Keseluruhan', 'parentCode' => 'REPORT', 'url' => 'report/overall', 'sort' => 2],
-        ['code' => 'PROFIT_LOSS', 'name' => 'Profit & Loss', 'nama' => 'Laba & Rugi', 'parentCode' => 'REPORT', 'url' => 'report/profit-loss', 'sort' => 3],
+        ['code' => 'PROFIT_LOSS', 'name' => 'Profit & Loss', 'nama' => 'Laporan Laba Rugi Per Mobil', 'parentCode' => 'REPORT', 'url' => 'report/profit-loss', 'sort' => 3],
         ['code' => 'DRIVER_SALARY', 'name' => 'Driver Salary', 'nama' => 'Gaji Sopir', 'parentCode' => 'REPORT', 'url' => 'report/driver-salary', 'sort' => 4],
         ['code' => 'COMMISSION_REPORT', 'name' => 'Commission Report', 'nama' => 'Laporan Komisi', 'parentCode' => 'REPORT', 'url' => 'report/commission', 'sort' => 5],
         ['code' => 'OMSET_REPORT', 'name' => 'Turnover Report', 'nama' => 'Laporan Omset', 'parentCode' => 'REPORT', 'url' => 'report/omset', 'sort' => 6],

@@ -35,7 +35,7 @@
             <tr>
                 <th colspan="3">Data Kendaraan</th>
                 <th>Penjualan (A)</th>
-                <th colspan="2">Biaya (B)</th>
+                <th colspan="4">Biaya (B)</th>
                 <th>Pajak (C)</th>
                 <th>Laba Bersih (A - B - C)</th>
             </tr>
@@ -45,6 +45,8 @@
                 <th>Perusahaan Kendaraan</th>
                 <th>Penjualan Dasar</th>
                 <th>Biaya Order</th>
+                <th>Gaji</th>
+                <th>Komisi</th>
                 <th>Biaya Perawatan</th>
                 <th>Pajak (PPh)</th>
                 <th>Laba Bersih</th>
@@ -61,7 +63,9 @@
                     <td class="center nowrap">{{ $fleet->plateNumber ?? '-' }}</td>
                     <td>{{ $fleet->company?->name ?? '-' }}</td>
                     <td class="right nowrap">Rp {{ number_format($summary['basicSales'], 0, ',', '.') }}</td>
-                    <td class="right nowrap">Rp {{ number_format($summary['orderCost'], 0, ',', '.') }}</td>
+                    <td class="right nowrap">Rp {{ number_format($summary['operationalCost'], 0, ',', '.') }}</td>
+                    <td class="right nowrap">Rp {{ number_format($summary['salaryCost'], 0, ',', '.') }}</td>
+                    <td class="right nowrap">Rp {{ number_format($summary['commissionCost'], 0, ',', '.') }}</td>
                     <td class="right nowrap">Rp {{ number_format($summary['maintenance'], 0, ',', '.') }}</td>
                     <td class="right nowrap">Rp {{ number_format($summary['tax'], 0, ',', '.') }}</td>
                     <td class="right nowrap">Rp {{ number_format($summary['netProfit'], 0, ',', '.') }}</td>
@@ -76,7 +80,9 @@
             <tr>
                 <td colspan="3" class="right">Total Keseluruhan</td>
                 <td class="right nowrap">Rp {{ number_format($grandTotals['basicSales'] ?? 0, 0, ',', '.') }}</td>
-                <td class="right nowrap">Rp {{ number_format($grandTotals['orderCost'] ?? 0, 0, ',', '.') }}</td>
+                <td class="right nowrap">Rp {{ number_format($grandTotals['operationalCost'] ?? 0, 0, ',', '.') }}</td>
+                <td class="right nowrap">Rp {{ number_format($grandTotals['salaryCost'] ?? 0, 0, ',', '.') }}</td>
+                <td class="right nowrap">Rp {{ number_format($grandTotals['commissionCost'] ?? 0, 0, ',', '.') }}</td>
                 <td class="right nowrap">Rp {{ number_format($grandTotals['maintenance'] ?? 0, 0, ',', '.') }}</td>
                 <td class="right nowrap">Rp {{ number_format($grandTotals['tax'] ?? 0, 0, ',', '.') }}</td>
                 <td class="right nowrap">Rp {{ number_format($grandTotals['netProfit'] ?? 0, 0, ',', '.') }}</td>
