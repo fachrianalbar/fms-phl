@@ -1341,17 +1341,6 @@
                                                 @endforeach
                                             </select>
                                         </div>
-                                        <div class="col-xl-3 col-md-6">
-                                            <label class="filter-label" for="filterTableCustomer">Customer</label>
-                                            <select id="filterTableCustomer" name="filterCustomerCode"
-                                                class="form-select select2-filter" style="width:100%;">
-                                                <option value="">Semua Customer</option>
-                                                @foreach ($customers as $item)
-                                                    <option value="{{ $item->code }}">{{ $item->name }} ({{ $item->code }})
-                                                    </option>
-                                                @endforeach
-                                            </select>
-                                        </div>
                                         <div class="col-xl-2 col-md-6">
                                             <label class="filter-label" for="filterTablePaymentStatus">Status Bayar</label>
                                             <select id="filterTablePaymentStatus" name="filterPaymentStatus"
@@ -1395,7 +1384,7 @@
                                     <th style="width: 8%;" class="text-center">Aksi</th>
                                     <th style="width: 4%;" class="text-center">No</th>
                                     <th style="width: 11%;">Kode Komisi</th>
-                                    <th style="width: 20%;">Penerima</th>
+                                    <th style="width: 20%;">Komponen Komisi</th>
                                     <th style="width: 14%;" class="text-center">Periode</th>
                                     <th style="width: 12%;" class="text-center">Tanggal Bayar</th>
                                     <th style="width: 12%;" class="text-end">Komisi Order</th>
@@ -1432,41 +1421,11 @@
                             <div class="modal-section">
                                 <div class="modal-section-title">
                                     <span class="section-badge">1</span>
-                                    Pilih Penerima, Customer, Komponen & Periode
+                                    Pilih Komponen & Periode
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-md-4">
-                                        <label class="form-label fw-semibold">Nama Penerima <span
-                                                class="text-muted fw-normal">(Opsional)</span></label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="mdi mdi-account fs-16"></i>
-                                            </span>
-                                            <input type="text" class="form-control" name="recipientName"
-                                                id="modalRecipientName" placeholder="Kosongkan untuk otomatis dari komponen/customer">
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold">Customer <span
-                                                class="text-muted fw-normal">(Opsional)</span></label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="mdi mdi-domain fs-16"></i>
-                                            </span>
-                                            <div class="flex-grow-1 select2-wrapper">
-                                                <select class="js-example-basic-single" name="customerCode"
-                                                    id="modalCustomerCode">
-                                                    <option selected="" value="">{{ __('general.choose') }}...</option>
-                                                    @foreach ($customers as $item)
-                                                        <option value="{{ $item->code }}">{{ $item->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold">Komponen Komisi <span
-                                                class="text-muted fw-normal">(Opsional)</span></label>
+                                        <label class="form-label fw-semibold">Komponen Komisi <span class="text-danger">*</span></label>
                                         <div class="input-group">
                                             <span class="input-group-text">
                                                 <i class="mdi mdi-tag-multiple fs-16"></i>
@@ -1541,8 +1500,7 @@
                                                         <th style="width: 4%;">No</th>
                                                         <th style="width: 17%;">No. Shipment / Order</th>
                                                         <th style="width: 9%;">Tanggal</th>
-                                                        <th style="width: 14%;">Customer</th>
-                                                        <th style="width: 10%;">No. Polisi</th>
+                                                                                                                <th style="width: 10%;">No. Polisi</th>
                                                         <th style="width: 20%;">Rute</th>
                                                         <th style="width: 13%;">Komponen</th>
                                                         <th style="width: 13%;" class="text-end">Komisi</th>
@@ -1656,41 +1614,11 @@
                             <div class="modal-section">
                                 <div class="modal-section-title">
                                     <span class="section-badge">1</span>
-                                    Pilih Penerima, Customer, Komponen & Periode
+                                    Pilih Komponen & Periode
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-md-4">
-                                        <label class="form-label fw-semibold">Nama Penerima <span
-                                                class="text-muted fw-normal">(Opsional)</span></label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="mdi mdi-account fs-16"></i>
-                                            </span>
-                                            <input type="text" class="form-control" name="recipientName"
-                                                id="editRecipientName" placeholder="Kosongkan untuk otomatis dari komponen/customer">
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold">Customer <span
-                                                class="text-muted fw-normal">(Opsional)</span></label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="mdi mdi-domain fs-16"></i>
-                                            </span>
-                                            <div class="flex-grow-1 select2-wrapper">
-                                                <select class="js-example-basic-single" name="customerCode"
-                                                    id="editCustomerCode">
-                                                    <option selected="" value="">{{ __('general.choose') }}...</option>
-                                                    @foreach ($customers as $item)
-                                                        <option value="{{ $item->code }}">{{ $item->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold">Komponen Komisi <span
-                                                class="text-muted fw-normal">(Opsional)</span></label>
+                                        <label class="form-label fw-semibold">Komponen Komisi <span class="text-danger">*</span></label>
                                         <div class="input-group">
                                             <span class="input-group-text">
                                                 <i class="mdi mdi-tag-multiple fs-16"></i>
@@ -1766,8 +1694,7 @@
                                                         <th style="width: 4%;">No</th>
                                                         <th style="width: 17%;">No. Shipment / Order</th>
                                                         <th style="width: 9%;">Tanggal</th>
-                                                        <th style="width: 14%;">Customer</th>
-                                                        <th style="width: 10%;">No. Polisi</th>
+                                                                                                                <th style="width: 10%;">No. Polisi</th>
                                                         <th style="width: 20%;">Rute</th>
                                                         <th style="width: 13%;">Komponen</th>
                                                         <th style="width: 13%;" class="text-end">Komisi</th>
@@ -1871,7 +1798,7 @@
                     </div>
                     <div class="modal-body">
                         <p class="mb-1">Kode Komisi: <strong id="paymentDateCode">-</strong></p>
-                        <p class="mb-3">Penerima: <strong id="paymentDateRecipient">-</strong></p>
+                        <p class="mb-3">Komponen: <strong id="paymentDateRecipient">-</strong></p>
                         <label class="form-label fw-semibold">Tanggal Bayar</label>
                         <input type="text" class="form-control" id="paymentDateInput" placeholder="Pilih Tanggal">
                         <small class="text-muted">Kosongkan tanggal untuk menandai belum dibayar.</small>
@@ -1926,10 +1853,6 @@
                     placeholder: 'Semua Komponen',
                     allowClear: true
                 });
-                $('#filterTableCustomer').select2({
-                    placeholder: 'Semua Customer',
-                    allowClear: true
-                });
                 $('#filterTablePaymentStatus').select2({
                     placeholder: 'Semua Status',
                     allowClear: true
@@ -1976,11 +1899,6 @@
                 });
 
                 $('#processCommissionModal').on('shown.bs.modal', function () {
-                    $('#modalCustomerCode').select2({
-                        dropdownParent: $('#processCommissionModal'),
-                        placeholder: 'Pilih Customer...',
-                        allowClear: true
-                    });
                     $('#modalComponentCodes').select2({
                         dropdownParent: $('#processCommissionModal'),
                         placeholder: 'Pilih Komponen Komisi...',
@@ -2010,11 +1928,6 @@
                 });
 
                 $('#editCommissionModal').on('shown.bs.modal', function () {
-                    $('#editCustomerCode').select2({
-                        dropdownParent: $('#editCommissionModal'),
-                        placeholder: 'Pilih Customer...',
-                        allowClear: true
-                    });
                     $('#editComponentCodes').select2({
                         dropdownParent: $('#editCommissionModal'),
                         placeholder: 'Pilih Komponen Komisi...',
@@ -2036,8 +1949,7 @@
                         '</div>'
                     );
                     $('#processCommissionForm')[0].reset();
-                    $('#modalCustomerCode').val('').trigger('change');
-                    $('#modalComponentCodes').val(null).trigger('change');
+                                        $('#modalComponentCodes').val(null).trigger('change');
 
                     // Clear flatpickr values
                     if (startPicker) startPicker.clear();
@@ -2061,8 +1973,7 @@
                         '</div>'
                     );
                     $('#editCommissionForm')[0].reset();
-                    $('#editCustomerCode').val('').trigger('change');
-                    $('#editComponentCodes').val(null).trigger('change');
+                                        $('#editComponentCodes').val(null).trigger('change');
 
                     // Clear flatpickr values
                     if (editStartPicker) editStartPicker.clear();
@@ -2078,8 +1989,7 @@
                 function getFilters() {
                     return {
                         filterComponentCode: $('#filterTableComponent').val() || '',
-                        filterCustomerCode: $('#filterTableCustomer').val() || '',
-                        filterPaymentStatus: $('#filterTablePaymentStatus').val() || '',
+                                                filterPaymentStatus: $('#filterTablePaymentStatus').val() || '',
                         filterStartDate: $('#filterTableStartDate').val() || '',
                         filterEndDate: $('#filterTableEndDate').val() || ''
                     };
@@ -2097,8 +2007,7 @@
                     const f = getFilters();
                     if (f.filterStartDate) pdfParams.set('startDate', f.filterStartDate);
                     if (f.filterEndDate) pdfParams.set('endDate', f.filterEndDate);
-                    if (f.filterCustomerCode) pdfParams.set('customerCode', f.filterCustomerCode);
-                    if (f.filterComponentCode) pdfParams.append('componentCodes[]', f.filterComponentCode);
+                                        if (f.filterComponentCode) pdfParams.append('componentCodes[]', f.filterComponentCode);
                     const pdfQuery = pdfParams.toString() ? '?' + pdfParams.toString() : '';
                     $('#btnPrintFilteredPdf').attr('href', "{{ route('report.commission.pdf-by-date') }}" + pdfQuery);
                 }
@@ -2125,7 +2034,7 @@
                         { "data": "action", "className": "text-center align-middle" },
                         { "data": "DT_RowIndex", "className": "text-center align-middle" },
                         { "data": "code", "className": "align-middle" },
-                        { "data": "recipientDisplay", "className": "align-middle" },
+                        { "data": "componentDisplay", "className": "align-middle" },
                         { "data": "periode", "className": "align-middle text-center" },
                         { "data": "paymentDateFormatted", "className": "align-middle text-center" },
                         { "data": "totalCommissionFormatted", "className": "text-end align-middle" },
@@ -2137,7 +2046,7 @@
                         { "orderable": false, "targets": [0, 1] }
                     ],
                     "language": {
-                        "search": "Cari (Penerima / Kode):",
+                        "search": "Cari (Komponen / Kode):",
                         "lengthMenu": "Tampilkan _MENU_ data",
                         "info": "Menampilkan _START_ - _END_ dari _TOTAL_ data komisi",
                         "infoEmpty": "Tidak ada data komisi",
@@ -2146,7 +2055,7 @@
                     }
                 });
 
-                $('#filterTableComponent, #filterTableCustomer, #filterTablePaymentStatus').on('change', function () {
+                $('#filterTableComponent, #filterTablePaymentStatus').on('change', function () {
                     reloadWithFilters();
                 });
 
@@ -2163,8 +2072,7 @@
 
                 $('#btnResetTableFilter').on('click', function () {
                     $('#filterTableComponent').val('').trigger('change');
-                    $('#filterTableCustomer').val('').trigger('change');
-                    $('#filterTablePaymentStatus').val('').trigger('change');
+                                        $('#filterTablePaymentStatus').val('').trigger('change');
                     if (filterTableStartPicker) {
                         filterTableStartPicker.clear();
                         filterTableStartPicker.set('maxDate', null);
@@ -2232,8 +2140,7 @@
                 // ============================================================
                 $('#btnSearchOrders').on('click', function () {
                     const componentCodes = $('#modalComponentCodes').val() || [];
-                    const customerCode = $('#modalCustomerCode').val() || '';
-                    const startDate = $('#modalStartDate').val();
+                                        const startDate = $('#modalStartDate').val();
                     const endDate = $('#modalEndDate').val();
 
                     if (!startDate || !endDate) {
@@ -2241,8 +2148,8 @@
                         return;
                     }
 
-                    if (componentCodes.length === 0 && !customerCode) {
-                        swal('Peringatan', 'Pilih minimal satu Komponen Komisi atau Customer.', 'warning');
+                    if (componentCodes.length === 0) {
+                        swal('Peringatan', 'Pilih minimal satu Komponen Komisi.', 'warning');
                         return;
                     }
 
@@ -2251,14 +2158,10 @@
 
                     $.ajax({
                         url: "{{ route('ajax.commission-orders') }}",
-                        data: { componentCodes, customerCode, startDate, endDate },
+                        data: { componentCodes, startDate, endDate },
                         success: function (response) {
                             $('#orderPreviewSection').show();
                             $('#btnSubmitCommission').show();
-
-                            if (!$('#modalRecipientName').val() && response.suggestedRecipientName) {
-                                $('#modalRecipientName').val(response.suggestedRecipientName);
-                            }
 
                             if (!response.orders || response.orders.length === 0) {
                                 $('#orderTableContainer').hide();
@@ -2290,8 +2193,7 @@
                                         '<td class="text-center">' + (idx + 1) + '</td>' +
                                         '<td class="fw-semibold text-primary">' + orderNumDisplay + subCode + '</td>' +
                                         '<td>' + order.orderDate + '</td>' +
-                                        '<td>' + order.customerName + '</td>' +
-                                        '<td>' + order.plateNumber + '</td>' +
+                                                                                '<td>' + order.plateNumber + '</td>' +
                                         '<td>' + order.routeName + '</td>' +
                                         '<td>' + order.componentName + '</td>' +
                                         '<td class="text-end fw-semibold">Rp ' + order.commissionFormatted + '</td>' +
@@ -2367,8 +2269,7 @@
                 // ============================================================
                 $('#btnEditSearchOrders').on('click', function () {
                     const componentCodes = $('#editComponentCodes').val() || [];
-                    const customerCode = $('#editCustomerCode').val() || '';
-                    const startDate = $('#editStartDate').val();
+                                        const startDate = $('#editStartDate').val();
                     const endDate = $('#editEndDate').val();
 
                     if (!startDate || !endDate) {
@@ -2376,8 +2277,8 @@
                         return;
                     }
 
-                    if (componentCodes.length === 0 && !customerCode) {
-                        swal('Peringatan', 'Pilih minimal satu Komponen Komisi atau Customer.', 'warning');
+                    if (componentCodes.length === 0) {
+                        swal('Peringatan', 'Pilih minimal satu Komponen Komisi.', 'warning');
                         return;
                     }
 
@@ -2386,14 +2287,10 @@
 
                     $.ajax({
                         url: "{{ route('ajax.commission-orders') }}",
-                        data: { componentCodes, customerCode, startDate, endDate },
+                        data: { componentCodes, startDate, endDate },
                         success: function (response) {
                             $('#editOrderPreviewSection').show();
                             $('#btnUpdateCommission').show();
-
-                            if (!$('#editRecipientName').val() && response.suggestedRecipientName) {
-                                $('#editRecipientName').val(response.suggestedRecipientName);
-                            }
 
                             if (!response.orders || response.orders.length === 0) {
                                 $('#editOrderTableContainer').hide();
@@ -2424,8 +2321,7 @@
                                         '<td class="text-center">' + (idx + 1) + '</td>' +
                                         '<td class="fw-semibold text-primary">' + orderNumDisplay + subCode + '</td>' +
                                         '<td>' + order.orderDate + '</td>' +
-                                        '<td>' + order.customerName + '</td>' +
-                                        '<td>' + order.plateNumber + '</td>' +
+                                                                                '<td>' + order.plateNumber + '</td>' +
                                         '<td>' + order.routeName + '</td>' +
                                         '<td>' + order.componentName + '</td>' +
                                         '<td class="text-end fw-semibold">Rp ' + order.commissionFormatted + '</td>' +
@@ -2546,9 +2442,7 @@
                         $('#editCommissionId').val(response.commission.id);
                         $('#editCommissionForm').attr('action', "{{ url('report/commission') }}/" + response.commission.id);
 
-                        // Set recipient, customer, components
-                        $('#editRecipientName').val(response.commission.recipientName || '');
-                        $('#editCustomerCode').val(response.commission.customerCode || '').trigger('change');
+                        // Set components
                         $('#editComponentCodes').val(response.commission.componentCodes || []).trigger('change');
 
                         // Set dates
@@ -2587,8 +2481,7 @@
                                     '<td class="text-center">' + (idx + 1) + '</td>' +
                                     '<td class="fw-semibold text-primary">' + orderNumDisplay + subCode + '</td>' +
                                     '<td>' + order.orderDate + '</td>' +
-                                    '<td>' + order.customerName + '</td>' +
-                                    '<td>' + order.plateNumber + '</td>' +
+                                                                        '<td>' + order.plateNumber + '</td>' +
                                     '<td>' + order.routeName + '</td>' +
                                     '<td>' + order.componentName + '</td>' +
                                     '<td class="text-end fw-semibold">Rp ' + (order.commissionFormatted || new Intl.NumberFormat('id-ID').format(order.commission || 0)) + '</td>' +

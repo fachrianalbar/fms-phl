@@ -266,12 +266,12 @@
             <div class="premium-card-header d-flex flex-wrap align-items-center justify-content-between gap-2 text-white">
                 <div class="d-flex align-items-center gap-3">
                     <div class="entity-avatar-badge">
-                        {{ strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $commission->recipientName ?: 'KM'), 0, 2) ?: 'KM') }}
+                        {{ strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', implode(', ', $componentNames) ?: 'KM'), 0, 2) ?: 'KM') }}
                     </div>
                     <div>
-                        <h4 class="mb-0 text-white fw-bold">{{ $commission->recipientName ?? '-' }}</h4>
+                        <h4 class="mb-0 text-white fw-bold">{{ implode(', ', $componentNames) ?: '-' }}</h4>
                         <span class="text-white text-opacity-75" style="font-size: 12.5px;">
-                            <i class="mdi mdi-domain me-1"></i> Customer: {{ $commission->customer->name ?? 'Semua / Multi Customer' }}
+                            <i class="mdi mdi-tag-multiple me-1"></i> Komponen Komisi
                         </span>
                     </div>
                 </div>
@@ -424,9 +424,6 @@
                                     </td>
                                     <td>
                                         <span class="fw-semibold">{{ $item->orderCost?->componentName ?: ($item->costComponent?->name ?? '-') }}</span>
-                                        @if ($order?->customer?->name)
-                                            <br><small class="text-muted">{{ $order->customer->name }}</small>
-                                        @endif
                                     </td>
                                     <td>
                                         @if ($order?->route)

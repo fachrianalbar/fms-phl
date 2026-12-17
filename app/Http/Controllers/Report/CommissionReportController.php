@@ -41,12 +41,9 @@ class CommissionReportController extends Controller
             ->orderBy('name')
             ->get();
 
-        $customers = Customer::orderBy('name')->get();
-
         return view($this->view . 'index')
             ->with('view', $this->view)
             ->with('commissionComponents', $commissionComponents)
-            ->with('customers', $customers)
             ->with('title', $this->title);
     }
 
@@ -220,7 +217,7 @@ class CommissionReportController extends Controller
     private function buildOrderCommissionFilterQuery(Request $request)
     {
         $componentCodes = array_values(array_filter((array) $request->input('componentCodes', [])));
-        $customerCode = $request->input('customerCode') ?: null;
+        $customerCode = null;
         $startDate = $request->filled('startDate') ? Carbon::parse($request->startDate)->format('Y-m-d') : null;
         $endDate = $request->filled('endDate') ? Carbon::parse($request->endDate)->format('Y-m-d') : null;
         $paymentStatus = $request->input('paymentStatus') ?: null;
@@ -317,10 +314,6 @@ class CommissionReportController extends Controller
             $query->where('componentCodes', 'like', '%"' . $componentCode . '"%');
         }
 
-        if ($request->filled('filterCustomerCode')) {
-            $query->where('customerCode', $request->filterCustomerCode);
-        }
-
         if ($request->filled('filterPaymentStatus')) {
             if ($request->filterPaymentStatus === 'paid') {
                 $query->whereNotNull('paymentDate');
@@ -344,32 +337,27 @@ class CommissionReportController extends Controller
             ->editColumn('code', function ($row) {
                 return '<span class="badge bg-light text-primary border fw-bold" style="font-family:monospace; font-size:12px; padding:6px 10px; border-radius:6px;">' . e($row->code) . '</span>';
             })
-            ->addColumn('recipientDisplay', function ($row) {
-                $name = e($row->recipientName ?: '-');
-                $initials = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $row->recipientName ?: 'KM'), 0, 2) ?: 'KM');
-                $sub = $row->customer?->name
-                    ? '<div class="text-muted" style="font-size:11.5px;"><i class="mdi mdi-domain me-1"></i>' . e($row->customer->name) . '</div>'
-                    : '';
+            ->addColumn('componentDisplay', function ($row) {
+                $names = CostComponent::withTrashed()->whereIn('code', $row->componentCodes ?? [])->pluck('name');
+                $name = e($names->isNotEmpty() ? $names->implode(', ') : '-');
+                $initials = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name ?: 'KM'), 0, 2) ?: 'KM');
 
                 return '<div class="d-flex align-items-center gap-2">
                             <div class="avatar-badge-sm">' . $initials . '</div>
                             <div>
                                 <div class="fw-bold text-dark" style="font-size:13.5px;">' . $name . '</div>
-                                ' . $sub . '
                             </div>
                         </div>';
             })
-            ->filterColumn('recipientDisplay', function ($query, $keyword) {
-                $customerCodes = Customer::query()
+            ->filterColumn('componentDisplay', function ($query, $keyword) {
+                $componentCodes = CostComponent::withTrashed()
                     ->where('name', 'like', "%{$keyword}%")
                     ->pluck('code');
 
-                $query->where(function ($q) use ($keyword, $customerCodes) {
-                    $q->where('recipientName', 'like', "%{$keyword}%")
-                        ->orWhere('code', 'like', "%{$keyword}%");
-
-                    if ($customerCodes->isNotEmpty()) {
-                        $q->orWhereIn('customerCode', $customerCodes);
+                $query->where(function ($q) use ($keyword, $componentCodes) {
+                    $q->where('code', 'like', "%{$keyword}%");
+                    foreach ($componentCodes as $code) {
+                        $q->orWhere('componentCodes', 'like', '%"' . $code . '"%');
                     }
                 });
             })
@@ -414,7 +402,7 @@ class CommissionReportController extends Controller
                 $pdfUrl = route('report.commission.pdf-processed', $row->id);
                 $payDate = $row->paymentDate ? Carbon::parse($row->paymentDate)->format('Y-m-d') : '';
                 $safeCode = e($row->code);
-                $safeName = e($row->recipientName ?: '-');
+                $safeName = e(CostComponent::withTrashed()->whereIn('code', $row->componentCodes ?? [])->pluck('name')->implode(', ') ?: '-');
 
                 $buttons = '<div class="btn-group btn-group-sm" role="group">';
                 $buttons .= '<a href="' . $showUrl . '" class="btn btn-outline-primary btn-icon" title="Lihat Detail"><i class="mdi mdi-eye"></i></a>';
@@ -428,7 +416,7 @@ class CommissionReportController extends Controller
             })
             ->rawColumns([
                 'code',
-                'recipientDisplay',
+                'componentDisplay',
                 'periode',
                 'paymentDateFormatted',
                 'totalCommissionFormatted',
@@ -445,7 +433,7 @@ class CommissionReportController extends Controller
     public function getOrderCommission(Request $request)
     {
         $componentCodes = array_values(array_filter((array) $request->input('componentCodes', [])));
-        $customerCode = $request->input('customerCode');
+        $customerCode = null;
         $rawStart = $request->input('startDate');
         $rawEnd = $request->input('endDate');
 
@@ -453,8 +441,8 @@ class CommissionReportController extends Controller
             return response()->json(['error' => 'Tanggal mulai dan tanggal akhir wajib diisi.'], 422);
         }
 
-        if (empty($componentCodes) && empty($customerCode)) {
-            return response()->json(['error' => 'Pilih minimal satu Komponen Komisi atau Customer.'], 422);
+        if (empty($componentCodes)) {
+            return response()->json(['error' => 'Pilih minimal satu Komponen Komisi.'], 422);
         }
 
         try {
@@ -471,13 +459,10 @@ class CommissionReportController extends Controller
         $rows = $this->formatOrderCommissionRows($orderCommissions);
         $totalCommission = $orderCommissions->sum('amount');
 
-        $suggestedRecipient = $this->resolveRecipientName(null, $componentCodes, $customerCode);
-
         return response()->json([
             'orders' => $rows,
             'totalCommission' => $totalCommission,
             'totalCommissionFormatted' => number_format((float) $totalCommission, 0, ',', '.'),
-            'suggestedRecipientName' => $suggestedRecipient,
         ]);
     }
 
@@ -487,9 +472,7 @@ class CommissionReportController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'recipientName' => 'nullable|string|max:255',
-            'customerCode' => 'nullable|string|max:50',
-            'componentCodes' => 'nullable|array',
+            'componentCodes' => 'required|array|min:1',
             'componentCodes.*' => 'string|max:50',
             'startDate' => 'required|date',
             'endDate' => 'required|date|after_or_equal:startDate',
@@ -507,11 +490,11 @@ class CommissionReportController extends Controller
         }
 
         $componentCodes = array_values(array_filter((array) $request->input('componentCodes', [])));
-        $customerCode = $request->input('customerCode') ?: null;
+        $customerCode = null;
 
-        if (empty($componentCodes) && empty($customerCode)) {
+        if (empty($componentCodes)) {
             return redirect()->route('report.commission.index')
-                ->with('fail', 'Pilih minimal satu Komponen Komisi atau Customer.');
+                ->with('fail', 'Pilih minimal satu Komponen Komisi.');
         }
 
         try {
@@ -547,11 +530,7 @@ class CommissionReportController extends Controller
                     ->toArray();
             }
 
-            $recipientName = $this->resolveRecipientName(
-                $request->input('recipientName'),
-                $componentCodes,
-                $customerCode
-            );
+            $recipientName = null;
 
             $commission = CommissionReport::create([
                 'code' => GenerateCode::generateCode('KM'),
@@ -665,9 +644,7 @@ class CommissionReportController extends Controller
     public function update(Request $request, string $id)
     {
         $validator = Validator::make($request->all(), [
-            'recipientName' => 'nullable|string|max:255',
-            'customerCode' => 'nullable|string|max:50',
-            'componentCodes' => 'nullable|array',
+            'componentCodes' => 'required|array|min:1',
             'componentCodes.*' => 'string|max:50',
             'startDate' => 'required|date',
             'endDate' => 'required|date|after_or_equal:startDate',
@@ -687,12 +664,12 @@ class CommissionReportController extends Controller
         }
 
         $componentCodes = array_values(array_filter((array) $request->input('componentCodes', [])));
-        $customerCode = $request->input('customerCode') ?: null;
+        $customerCode = null;
 
-        if (empty($componentCodes) && empty($customerCode)) {
+        if (empty($componentCodes)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Pilih minimal satu Komponen Komisi atau Customer.',
+                'message' => 'Pilih minimal satu Komponen Komisi.',
             ], 422);
         }
 
@@ -736,11 +713,7 @@ class CommissionReportController extends Controller
                     ->toArray();
             }
 
-            $recipientName = $this->resolveRecipientName(
-                $request->input('recipientName'),
-                $componentCodes,
-                $customerCode
-            );
+            $recipientName = null;
 
             $commission->update([
                 'recipientName' => $recipientName,
@@ -927,8 +900,10 @@ class CommissionReportController extends Controller
             ];
         }
 
-        $customerLabel = $commission->customer?->name
-            ?: (implode(', ', array_unique($customerNames)) ?: '-');
+        $componentLabel = CostComponent::withTrashed()
+            ->whereIn('code', $commission->componentCodes ?? [])
+            ->pluck('name')
+            ->implode(', ') ?: '-';
 
         $periodLabel = ($commission->startDate ? Carbon::parse($commission->startDate)->format('d-m-Y') : '-')
             . ' s/d '
@@ -936,8 +911,7 @@ class CommissionReportController extends Controller
 
         $commissionData = [[
             'code' => $commission->code,
-            'recipientName' => $commission->recipientName ?: '-',
-            'customerName' => $customerLabel,
+            'componentName' => $componentLabel,
             'period' => $periodLabel,
             'paymentDate' => $commission->paymentDate
                 ? Carbon::parse($commission->paymentDate)->format('d-m-Y')
@@ -962,7 +936,7 @@ class CommissionReportController extends Controller
         $rawStart = $request->input('startDate');
         $rawEnd = $request->input('endDate');
         $componentCodes = array_values(array_filter((array) $request->input('componentCodes', [])));
-        $customerCode = $request->input('customerCode') ?: null;
+        $customerCode = null;
         $paymentDateInput = $request->filled('paymentDate')
             ? Carbon::parse($request->input('paymentDate'))->format('d-m-Y')
             : '';
@@ -993,9 +967,6 @@ class CommissionReportController extends Controller
                 $orderQuery->whereDate('orderDate', '>=', $startDate);
             } elseif ($endDate) {
                 $orderQuery->whereDate('orderDate', '<=', $endDate);
-            }
-            if ($customerCode) {
-                $orderQuery->where('customerCode', $customerCode);
             }
             $matchingOrderIds = $orderQuery->pluck('id')->toArray();
 
@@ -1087,27 +1058,16 @@ class CommissionReportController extends Controller
             }
 
             $uniqueCompNames = array_values(array_unique($compNamesFound));
-            if ($groupKey === 'combined') {
-                $recipientName = ! empty($request->input('recipientName'))
-                    ? trim((string) $request->input('recipientName'))
-                    : (count($uniqueCompNames) === 1
-                        ? $uniqueCompNames[0]
-                        : $this->resolveRecipientName(null, $componentCodes, $customerCode));
-            } else {
-                $recipientName = $groupKey;
-            }
-
-            $customerLabel = $customerCode
-                ? (Customer::where('code', $customerCode)->value('name') ?: '-')
-                : (implode(', ', array_unique($customerNames)) ?: '-');
+            $componentLabel = $groupKey === 'combined'
+                ? (implode(', ', $uniqueCompNames) ?: '-')
+                : $groupKey;
 
             $uniquePayDates = array_values(array_unique($paymentDates));
             $resolvedPayDate = $paymentDateInput ?: (count($uniquePayDates) === 1 ? $uniquePayDates[0] : implode(', ', $uniquePayDates));
 
             $commissionData[] = [
                 'code' => null,
-                'recipientName' => $recipientName,
-                'customerName' => $customerLabel,
+                'componentName' => $componentLabel,
                 'period' => $periodLabel,
                 'paymentDate' => $resolvedPayDate,
                 'rows' => $rows,
@@ -1135,9 +1095,6 @@ class CommissionReportController extends Controller
             ->whereBetween('orderDate', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
             ->whereNull('deleted_at');
 
-        if ($customerCode) {
-            $orderQuery->where('customerCode', $customerCode);
-        }
 
         $matchingOrderIds = $orderQuery->pluck('id')->toArray();
         if (empty($matchingOrderIds)) {

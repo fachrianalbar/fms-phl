@@ -8,14 +8,17 @@ use App\Models\Finance\InvoiceDetail;
 use App\Models\Finance\VendorPayment;
 use App\Models\Inventory\Supplier;
 use App\Models\Master\Company;
+use App\Models\Master\CostComponent;
 use App\Models\Master\Customer;
 use App\Models\Master\Employee;
 use App\Models\Master\Fleet;
 use App\Models\Master\FleetCompany;
 use App\Models\Operational\Order;
 use App\Models\Operational\OrderCost;
+use App\Models\Operational\OrderCommission;
 use App\Models\Operational\OrderMaterial;
 use App\Models\User;
+use App\Models\Report\CommissionReport;
 use App\Services\Report\OverallReportService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -384,6 +387,60 @@ class CompleteReportsTest extends TestCase
         $this->assertGreaterThan($withoutOnCharge['tax'], $withOnCharge['tax']);
         $expectedDiff = round($withOnCharge['income_total'] * ($withOnCharge['tax_rate'] / 100), 2);
         $this->assertEqualsWithDelta($expectedDiff, $withOnCharge['tax'] - $withoutOnCharge['tax'], 0.01);
+    }
+
+    public function test_commission_process_needs_only_component_and_period(): void
+    {
+        $component = CostComponent::create([
+            'code' => 'TSTK-'.uniqid(),
+            'name' => 'Komisi Tes Komponen',
+            'type' => 'commission',
+        ]);
+
+        $base = Order::query()->first();
+        $this->assertNotNull($base);
+        $order = $base->replicate();
+        $order->code = 'ORDT-'.uniqid();
+        $order->orderDate = '2026-11-15 08:00:00';
+        $order->shipmentNumber = 'TST/KOMISI/'.uniqid();
+        $order->save();
+
+        OrderCost::create([
+            'code' => 'OCT-'.uniqid(),
+            'orderCode' => $order->code,
+            'componentType' => $component->code,
+            'componentName' => $component->name,
+            'type' => 'Off Charge',
+            'nominal' => 150_000,
+        ]);
+
+        // Tanpa komponen: ditolak.
+        $this->actingAs($this->admin)
+            ->post(route('report.commission.store'), [
+                'startDate' => '2026-11-01',
+                'endDate' => '2026-11-30',
+            ])
+            ->assertSessionHas('fail');
+
+        // Hanya komponen + periode (tanpa penerima/customer): berhasil.
+        $this->actingAs($this->admin)
+            ->post(route('report.commission.store'), [
+                'componentCodes' => [$component->code],
+                'startDate' => '2026-11-01',
+                'endDate' => '2026-11-30',
+            ])
+            ->assertSessionHas('success');
+
+        $report = CommissionReport::where('componentCodes', 'like', '%"'.$component->code.'"%')->first();
+        $this->assertNotNull($report);
+        $this->assertNull($report->recipientName);
+        $this->assertNull($report->customerCode);
+        $this->assertSame(150_000.0, (float) $report->totalCommission);
+        $this->assertSame(150_000.0, (float) $report->grandTotal);
+
+        $linked = OrderCommission::where('commission_report_id', $report->id)->first();
+        $this->assertNotNull($linked);
+        $this->assertSame('1', $linked->status);
     }
 
     public function test_factory_tax_deduction_covers_multiple_invoices_with_pdf_upload(): void

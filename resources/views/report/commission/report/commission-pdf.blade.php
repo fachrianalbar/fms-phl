@@ -20,11 +20,10 @@
         .slip-container {
             width: 100%;
             padding: 5mm;
-            page-break-after: always;
         }
 
-        .slip-container:last-child {
-            page-break-after: auto;
+        .slip-break {
+            page-break-after: always;
         }
 
         .header {
@@ -162,7 +161,7 @@
 
 <body>
     @forelse ($commissionData as $slip)
-        <div class="slip-container">
+        <div class="slip-container{{ $loop->last ? '' : ' slip-break' }}">
             <div class="header">
                 <div class="header-right">
                     <div class="slip-title">SLIP KOMISI</div>
@@ -174,14 +173,9 @@
 
             <table class="info-table">
                 <tr>
-                    <td class="info-label">Penerima</td>
+                    <td class="info-label">Komponen Komisi</td>
                     <td class="info-separator">=</td>
-                    <td><strong>{{ $slip['recipientName'] }}</strong></td>
-                </tr>
-                <tr>
-                    <td class="info-label">Customer</td>
-                    <td class="info-separator">=</td>
-                    <td><strong>{{ $slip['customerName'] }}</strong></td>
+                    <td><strong>{{ $slip['componentName'] }}</strong></td>
                 </tr>
                 <tr>
                     <td class="info-label">Periode</td>
