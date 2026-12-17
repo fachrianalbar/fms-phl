@@ -121,7 +121,7 @@ class CustomerService
             'pph' => $request->pph ?? 0,
             'pphBaseType' => $request->pphBaseType,
             'companyCode' => $request->companyCode,
-            'duedateduration' => $request->duedateduration,
+            'dueDateDuration' => $request->filled('dueDateDuration') ? (int) $request->dueDateDuration : null,
             'type' => $request->type,
             'isDo' => $request->isDo,
             // 'telegramUsername' => $request->telegramUsername
@@ -170,7 +170,7 @@ class CustomerService
             'pph' => $request->pph ?? 0,
             'pphBaseType' => $request->pphBaseType,
             'companyCode' => $request->companyCode,
-            'duedateduration' => $request->duedateduration,
+            'dueDateDuration' => $request->filled('dueDateDuration') ? (int) $request->dueDateDuration : null,
             'type' => $request->type,
             'isDo' => $request->isDo,
             // 'telegramUsername' => $request->telegramUsername

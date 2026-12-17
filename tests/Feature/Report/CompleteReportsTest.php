@@ -389,6 +389,28 @@ class CompleteReportsTest extends TestCase
         $this->assertEqualsWithDelta($expectedDiff, $withOnCharge['tax'] - $withoutOnCharge['tax'], 0.01);
     }
 
+    public function test_customer_due_date_duration_persists_on_update(): void
+    {
+        $customer = Customer::query()->first();
+        $this->assertNotNull($customer);
+
+        $this->actingAs($this->admin)
+            ->put(route('master.customer.update', $customer->id), [
+                'code' => $customer->code,
+                'name' => $customer->name,
+                'ppn' => $customer->ppn ?? 0,
+                'pph' => $customer->pph ?? 0,
+                'pphBaseType' => $customer->pphBaseType ?: 'subtotal',
+                'companyCode' => $customer->companyCode,
+                'dueDateDuration' => 45,
+                'type' => $customer->type,
+                'isDo' => $customer->isDo,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame(45, (int) $customer->fresh()->dueDateDuration);
+    }
+
     public function test_commission_process_needs_only_component_and_period(): void
     {
         $component = CostComponent::create([
