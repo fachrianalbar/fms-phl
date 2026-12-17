@@ -58,33 +58,35 @@ class OverallReportExport implements FromView, WithColumnWidths, WithEvents, Wit
 
             'J' => 13,  // Tonase
             'K' => 18,  // Ongkos
-            'L' => 20,  // Jumlah
-            'M' => 17,  // Pajak
-            'N' => 15,  // Klaim
-            'O' => 20,  // Total Jumlah
-            'P' => 24,  // No. Invoice
-            'Q' => 16,  // DP
-            'R' => 13,  // Tgl Bayar
-            'S' => 15,  // Lunas/Belum
+            'L' => 20,  // Biaya Ditagihkan
+            'M' => 20,  // Jumlah
+            'N' => 17,  // Pajak
+            'O' => 15,  // Klaim
+            'P' => 20,  // Total Jumlah
+            'Q' => 24,  // No. Invoice
+            'R' => 16,  // DP
+            'S' => 13,  // Tgl Bayar
+            'T' => 15,  // Lunas/Belum
 
-            'T' => 26,  // Nama Komisi
-            'U' => 17,  // Komisi
-            'V' => 13,  // Tgl Bayar Komisi
-            'W' => 15,  // Lunas/Belum Komisi
+            'U' => 26,  // Nama Komisi
+            'V' => 17,  // Komisi
+            'W' => 13,  // Tgl Bayar Komisi
+            'X' => 15,  // Lunas/Belum Komisi
 
-            'X' => 13,  // Tonase Barang
-            'Y' => 18,  // Ongkos Barang
-            'Z' => 20,  // Jumlah Harga
-            'AA' => 17, // Pajak Vendor
-            'AB' => 20, // Total Jumlah Vendor
-            'AC' => 13, // Tgl Terima SJ
-            'AD' => 22, // No. Nota Pembayaran
-            'AE' => 16, // DP Vendor
-            'AF' => 13, // Tgl Bayar Vendor
-            'AG' => 15, // Lunas/Belum Vendor
+            'Y' => 13,  // Tonase Barang
+            'Z' => 18,  // Ongkos Barang
+            'AA' => 20, // Biaya Ditagihkan
+            'AB' => 20, // Jumlah Harga
+            'AC' => 17, // Pajak Vendor
+            'AD' => 20, // Total Jumlah Vendor
+            'AE' => 13, // Tgl Terima SJ
+            'AF' => 22, // No. Nota Pembayaran
+            'AG' => 16, // DP Vendor
+            'AH' => 13, // Tgl Bayar Vendor
+            'AI' => 15, // Lunas/Belum Vendor
 
-            'AH' => 20, // Untung
-            'AI' => 30, // Keterangan
+            'AJ' => 20, // Untung
+            'AK' => 30, // Keterangan
         ];
     }
 

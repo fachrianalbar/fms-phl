@@ -151,11 +151,18 @@ class OverallReportService
         $fleetOwner = $order->fleet?->company?->name ?? '-';
         $expeditionName = $order->customer?->company?->name ?? '-';
 
-        // 2. Blok Pabrik / Piutang (10 kolom)
+        // Biaya ditagihkan (on charge) masuk omset pabrik & customer,
+        // ditampilkan sebagai kolom tersendiri di kedua blok.
+        $onChargeAmount = (float) ($order->cost ?? collect())
+            ->filter(fn ($cost) => strtolower(trim((string) ($cost->type ?? ''))) === 'on charge')
+            ->sum('nominal');
+
+        // 2. Blok Pabrik / Piutang (11 kolom)
         $factoryTonase = (float) ($order->qty ?? 0);
         $factoryOa = (float) ($order->price ?? 0);
         $routeAmount = (float) ($order->routeAmount ?? 0);
-        $factoryAmount = $routeAmount > 0 ? $routeAmount : ($factoryTonase * $factoryOa);
+        $factoryAmount = ($routeAmount > 0 ? $routeAmount : ($factoryTonase * $factoryOa)) + $onChargeAmount;
+        $factoryOnCharge = $onChargeAmount;
 
         $invoice = $order->invoiceDetail?->invoice;
         $invoiceOrderCount = $invoice ? max($invoice->details->count(), 1) : 1;
@@ -200,6 +207,7 @@ class OverallReportService
             // Pembayaran Langsung (customer non-invoice): blok pabrik membaca nota pembayaran langsung.
             $direct = $order->orderPayment;
             $factoryAmount = (float) ($direct->cost ?? 0) + (float) ($direct->additional_cost ?? 0);
+            $factoryOnCharge = (float) ($direct->additional_cost ?? 0);
             // PPh pembayaran langsung: pakai nilai tersimpan di nota; bila belum tersimpan,
             // hitung dari setting PPh master customer (persen x subtotal), sama seperti
             // DirectPaymentService::orderFinancials(). Customer tanpa setting PPh = tidak dipotong.
@@ -315,9 +323,7 @@ class OverallReportService
             $vendorOa = round($baseVendorAmount / $vendorTonase, 2);
         }
 
-        $vendorOnCharge = (float) $order->cost
-            ->filter(fn ($cost) => strtolower(trim((string) ($cost->type ?? ''))) === 'on charge')
-            ->sum('nominal');
+        $vendorOnCharge = $onChargeAmount;
         $grossVendorAmount = $baseVendorAmount + $vendorOnCharge;
 
         // Aturan PPh vendor mengikuti VendorPaymentService::generateNota():
@@ -374,7 +380,7 @@ class OverallReportService
 
             $vendorStatus = $vendorPaid ? 'Lunas' : 'Belum Lunas';
         } else {
-            $vendorAmount = $baseVendorAmount;
+            $vendorAmount = $grossVendorAmount;
             $vendorTax = $defaultVendorPphRate > 0
                 ? round($vendorAmount * ($defaultVendorPphRate / 100), 2)
                 : 0.0;
@@ -404,6 +410,7 @@ class OverallReportService
             'expedition_name' => $expeditionName,
             'factory_tonase' => $factoryTonase,
             'factory_oa' => $factoryOa,
+            'factory_on_charge' => $factoryOnCharge,
             'factory_amount' => $factoryAmount,
             'factory_tax' => $factoryTax,
             'factory_claim' => $factoryClaim,
@@ -418,6 +425,7 @@ class OverallReportService
             'commission_status' => $commissionStatus,
             'vendor_tonase' => $vendorTonase,
             'vendor_oa' => $vendorOa,
+            'vendor_on_charge' => $vendorOnCharge,
             'vendor_amount' => $vendorAmount,
             'vendor_tax' => $vendorTax,
             'vendor_total' => $vendorTotal,
@@ -441,10 +449,10 @@ class OverallReportService
     public function sumRows(iterable $rows): array
     {
         $keys = [
-            'factory_tonase', 'factory_oa', 'factory_amount', 'factory_tax',
+            'factory_tonase', 'factory_oa', 'factory_on_charge', 'factory_amount', 'factory_tax',
             'factory_claim', 'factory_total', 'factory_dp',
             'commission_amount',
-            'vendor_tonase', 'vendor_oa', 'vendor_amount', 'vendor_tax',
+            'vendor_tonase', 'vendor_oa', 'vendor_on_charge', 'vendor_amount', 'vendor_tax',
             'vendor_total', 'vendor_dp',
             'profit',
         ];

@@ -26,19 +26,19 @@
     <table>
         <thead>
             <tr>
-                <th colspan="35">LAPORAN KESELURUHAN — REKAP END-TO-END ORDER</th>
+                <th colspan="37">LAPORAN KESELURUHAN — REKAP END-TO-END ORDER</th>
             </tr>
             <tr>
-                <th colspan="35">
+                <th colspan="37">
                     Periode Muat: {{ $startLabel }} s/d {{ $endLabel }}  |  No. Kendaraan: {{ $plateNumber ?: 'Semua' }}  |  Pabrik: {{ $customerName ?? 'Semua' }}  |  Pemilik Kendaraan: {{ $fleetCompanyName ?? 'Semua' }}  |  Status Pabrik: {{ $factoryStatusLabel }}  |  Status Vendor: {{ $vendorStatusLabel }}@if ($searchText !== '')  |  Pencarian: {{ $searchText }}@endif  |  Total Order: {{ number_format($totalRows, 0, ',', '.') }}  |  Dicetak: {{ $printedAt }}
                 </th>
             </tr>
             <tr>
                 <th rowspan="2">No</th>
                 <th colspan="8">INFO ORDER</th>
-                <th colspan="10">PABRIK (PIUTANG)</th>
+                <th colspan="11">PABRIK (PIUTANG)</th>
                 <th colspan="4">KOMISI</th>
-                <th colspan="10">CUSTOMER / NOTA PEMBAYARAN VENDOR</th>
+                <th colspan="11">CUSTOMER / NOTA PEMBAYARAN VENDOR</th>
                 <th colspan="2">RINGKASAN</th>
             </tr>
             <tr>
@@ -53,6 +53,7 @@
 
                 <th>Tonase</th>
                 <th>Ongkos</th>
+                <th>Biaya Ditagihkan</th>
                 <th>Jumlah</th>
                 <th>Pajak</th>
                 <th>Klaim</th>
@@ -69,6 +70,7 @@
 
                 <th>Tonase Barang</th>
                 <th>Ongkos Barang</th>
+                <th>Biaya Ditagihkan</th>
                 <th>Jumlah Harga</th>
                 <th>Pajak</th>
                 <th>Total Jumlah</th>
@@ -97,6 +99,7 @@
 
                     <td>{{ $row['factory_tonase'] }}</td>
                     <td>{{ $row['factory_oa'] }}</td>
+                    <td>{{ $row['factory_on_charge'] }}</td>
                     <td>{{ $row['factory_amount'] }}</td>
                     <td>{{ $row['factory_tax'] }}</td>
                     <td>{{ $row['factory_claim'] }}</td>
@@ -113,6 +116,7 @@
 
                     <td>{{ $row['vendor_tonase'] }}</td>
                     <td>{{ $row['vendor_oa'] }}</td>
+                    <td>{{ $row['vendor_on_charge'] }}</td>
                     <td>{{ $row['vendor_amount'] }}</td>
                     <td>{{ $row['vendor_tax'] }}</td>
                     <td>{{ $row['vendor_total'] }}</td>
@@ -127,13 +131,14 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="35">Tidak ada data</td>
+                    <td colspan="37">Tidak ada data</td>
                 </tr>
             @endforelse
             <tr>
                 <td colspan="9">GRAND TOTAL</td>
                 <td>{{ $totals['factory_tonase'] }}</td>
                 <td>{{ $totals['factory_oa'] }}</td>
+                <td>{{ $totals['factory_on_charge'] }}</td>
                 <td>{{ $totals['factory_amount'] }}</td>
                 <td>{{ $totals['factory_tax'] }}</td>
                 <td>{{ $totals['factory_claim'] }}</td>
@@ -145,6 +150,7 @@
                 <td colspan="2"></td>
                 <td>{{ $totals['vendor_tonase'] }}</td>
                 <td>{{ $totals['vendor_oa'] }}</td>
+                <td>{{ $totals['vendor_on_charge'] }}</td>
                 <td>{{ $totals['vendor_amount'] }}</td>
                 <td>{{ $totals['vendor_tax'] }}</td>
                 <td>{{ $totals['vendor_total'] }}</td>

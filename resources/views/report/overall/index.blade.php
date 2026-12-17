@@ -218,9 +218,9 @@
                             <tr class="group-header">
                                 <th rowspan="2" class="text-center col-no grp-end">No</th>
                                 <th colspan="8" class="grp-order grp-end">Info Order</th>
-                                <th colspan="10" class="grp-factory grp-end">Pabrik (Piutang)</th>
+                                <th colspan="11" class="grp-factory grp-end">Pabrik (Piutang)</th>
                                 <th colspan="4" class="grp-commission grp-end">Komisi</th>
-                                <th colspan="10" class="grp-vendor grp-end">Customer / Nota Pembayaran Vendor</th>
+                                <th colspan="11" class="grp-vendor grp-end">Customer / Nota Pembayaran Vendor</th>
                                 <th colspan="2" class="grp-summary">Ringkasan</th>
                             </tr>
                             <tr>
@@ -233,9 +233,10 @@
                                 <th class="col-text-sm">Tujuan</th>
                                 <th class="col-text-lg">Pemilik Kendaraan</th>
                                 <th class="col-text-lg grp-end">Nama Ekspedisi di Pabrik</th>
-                                {{-- Pabrik (10) --}}
+                                {{-- Pabrik (11) --}}
                                 <th class="text-end col-qty">Tonase</th>
                                 <th class="text-end col-money">Ongkos</th>
+                                <th class="text-end col-money">Biaya Ditagihkan</th>
                                 <th class="text-end col-money">Jumlah</th>
                                 <th class="text-end col-money">Pajak</th>
                                 <th class="text-end col-money">Klaim</th>
@@ -249,9 +250,10 @@
                                 <th class="text-end col-money">Komisi</th>
                                 <th class="text-center col-date">Tgl Bayar</th>
                                 <th class="text-center col-status grp-end">Lunas/Belum</th>
-                                {{-- Vendor (10) --}}
+                                {{-- Vendor (11) --}}
                                 <th class="text-end col-qty">Tonase Barang</th>
                                 <th class="text-end col-money">Ongkos Barang</th>
+                                <th class="text-end col-money">Biaya Ditagihkan</th>
                                 <th class="text-end col-money">Jumlah Harga</th>
                                 <th class="text-end col-money">Pajak</th>
                                 <th class="text-end col-money">Total Jumlah</th>
@@ -271,6 +273,7 @@
                                 <td colspan="9" class="text-end grp-end">GRAND TOTAL</td>
                                 <td class="text-end font-monospace" data-total-key="factory_tonase" data-format="tonase">-</td>
                                 <td class="text-end font-monospace" data-total-key="factory_oa" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="factory_on_charge" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="factory_amount" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="factory_tax" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="factory_claim" data-format="rupiah">-</td>
@@ -283,6 +286,7 @@
                                 <td colspan="2" class="grp-end"></td>
                                 <td class="text-end font-monospace" data-total-key="vendor_tonase" data-format="tonase">-</td>
                                 <td class="text-end font-monospace" data-total-key="vendor_oa" data-format="rupiah">-</td>
+                                <td class="text-end font-monospace" data-total-key="vendor_on_charge" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="vendor_amount" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="vendor_tax" data-format="rupiah">-</td>
                                 <td class="text-end font-monospace" data-total-key="vendor_total" data-format="rupiah">-</td>
@@ -371,6 +375,7 @@
                     { data: 'expedition_name', className: 'grp-end' },
                     { data: 'factory_tonase', className: 'text-end font-monospace' },
                     { data: 'factory_oa', className: 'text-end font-monospace' },
+                    { data: 'factory_on_charge', className: 'text-end font-monospace' },
                     { data: 'factory_amount', className: 'text-end font-monospace' },
                     { data: 'factory_tax', className: 'text-end font-monospace' },
                     { data: 'factory_claim', className: 'text-end font-monospace' },
@@ -385,6 +390,7 @@
                     { data: 'commission_status', className: 'text-center grp-end' },
                     { data: 'vendor_tonase', className: 'text-end font-monospace' },
                     { data: 'vendor_oa', className: 'text-end font-monospace' },
+                    { data: 'vendor_on_charge', className: 'text-end font-monospace' },
                     { data: 'vendor_amount', className: 'text-end font-monospace' },
                     { data: 'vendor_tax', className: 'text-end font-monospace' },
                     { data: 'vendor_total', className: 'text-end font-monospace fw-bold text-dark' },
