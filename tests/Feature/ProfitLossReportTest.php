@@ -157,16 +157,27 @@ class ProfitLossReportTest extends TestCase
         $this->assertSame('0', $payload['data'][0]['salary_cost']);
         $this->assertSame('0', $payload['data'][0]['commission_cost']);
         $this->assertSame('300.000', $payload['data'][0]['maintenance']);
-        $this->assertSame('80.000', $payload['data'][0]['tax']);
-        $this->assertSame('3.350.000', $payload['data'][0]['net_profit']);
+        $this->assertSame('72.063', $payload['data'][0]['tax']);
+        $this->assertSame('3.357.937', $payload['data'][0]['net_profit']);
 
         $this->assertEquals(4_150_000, $payload['summary']['basicSales']);
         $this->assertEquals(420_000, $payload['summary']['orderCost']);
         $this->assertEquals(420_000, $payload['summary']['operationalCost']);
         $this->assertEquals(0, $payload['summary']['salaryCost']);
         $this->assertEquals(300_000, $payload['summary']['maintenance']);
-        $this->assertEquals(80_000, $payload['summary']['tax']);
-        $this->assertEquals(3_350_000, $payload['summary']['netProfit']);
+        $this->assertEqualsWithDelta(72_063.49, $payload['summary']['tax'], 0.01);
+        $this->assertEqualsWithDelta(3_357_936.51, $payload['summary']['netProfit'], 0.01);
+
+        $this->assertStringContainsString('startDate=2026-10-01', $payload['data'][0]['action']);
+        $this->assertStringContainsString('endDate=2026-10-31', $payload['data'][0]['action']);
+
+        $filteredShow = $this->get(route('report.profit-loss.show', [
+            $this->fleetA->id,
+            'startDate' => '2026-10-01',
+            'endDate' => '2026-10-31',
+        ]));
+        $filteredShow->assertOk();
+        $filteredShow->assertViewHas('basicSales', 4_150_000.0);
 
         // Filter by plateNumber (Fleet B)
         $plateResponse = $this->getJson(route('dt.profit-loss', [
@@ -215,9 +226,9 @@ class ProfitLossReportTest extends TestCase
                 'salaryCost' => 0,
                 'commissionCost' => 0,
                 'maintenance' => 300_000,
-                'tax' => 80_000,
-                'netProfit' => 3_350_000,
-                'totalMargin' => 3_350_000,
+                'tax' => 72_063.49,
+                'netProfit' => 3_357_936.51,
+                'totalMargin' => 3_357_936.51,
             ]);
     }
 
@@ -286,7 +297,7 @@ class ProfitLossReportTest extends TestCase
             'type' => 'On Charge',
         ]);
 
-        // Estimated PPh = 2% x (5.000.000 + 500.000) = 110.000
+        // PPh dari Penjualan Dasar = 2% x (4.000.000 + 500.000) = 90.000
         $service = app(ProfitLossService::class);
 
         $sqlResult = $service->calculatePerFleetSummaries(
@@ -304,8 +315,8 @@ class ProfitLossReportTest extends TestCase
         $this->assertSame(0.0, $sqlResult['perFleet'][$this->fleetB->code]['orderCost']);
         $this->assertSame(4_500_000.0, $eloquentSummary['basicSales']);
         $this->assertSame(0.0, $eloquentSummary['orderCost']);
-        $this->assertSame(110_000.0, $sqlResult['perFleet'][$this->fleetB->code]['tax']);
-        $this->assertSame(110_000.0, $eloquentSummary['tax']);
+        $this->assertSame(90_000.0, $sqlResult['perFleet'][$this->fleetB->code]['tax']);
+        $this->assertSame(90_000.0, $eloquentSummary['tax']);
         $this->assertSame($eloquentSummary['netProfit'], $sqlResult['perFleet'][$this->fleetB->code]['netProfit']);
     }
 

@@ -344,9 +344,13 @@ class ProfitLossController extends Controller
                 ->addColumn('total_margin', function ($row) use ($getSummary) {
                     return number_format($getSummary($row)['netProfit'], 0, ',', '.');
                 })
-                ->addColumn('action', function ($row) {
+                ->addColumn('action', function ($row) use ($request) {
+                    $showParams = array_filter([
+                        'startDate' => $request->startDate,
+                        'endDate' => $request->endDate,
+                    ]);
                     return '<td>
-                                    <a href="'.route($this->view.'show', $row->id).'"
+                                    <a href="'.route($this->view.'show', array_merge([$row->id], $showParams)).'"
                                     class="btn btn-icon btn-sm bg-primary-subtle me-1"
                                     data-bs-toggle="tooltip" title="Lihat Detail">
                                         <i class="mdi mdi-eye fs-14 text-primary"></i>

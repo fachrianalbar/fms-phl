@@ -175,6 +175,133 @@ class ProfitLossService
     }
 
     /**
+     * PPh untuk Laporan Laba Rugi Per Mobil diambil dari Penjualan Dasar
+     * (harga vendor/internal + biaya ditagihkan bila flag PPh order aktif),
+     * bukan dari dasar faktur customer. Tarif mengikuti faktur bila sudah
+     * difaktur, snapshot pembayaran langsung bila ada, selain itu master
+     * customer. Bila tarif tidak tersimpan, tarif efektif diturunkan dari
+     * nominal PPh terhadap dasar customer-nya.
+     *
+     * @return array{amount: float, source: string, rate: ?float}
+     */
+    public function resolveSalesTaxDetails(Order $order, float $salesBase): array
+    {
+        if ($salesBase <= 0) {
+            return ['amount' => 0.0, 'source' => 'none', 'rate' => null];
+        }
+
+        $invoice = $order->invoiceDetail?->invoice;
+        if ($invoice) {
+            $invoicePph = (float) ($invoice->pphAmount ?? 0);
+            if ($invoicePph <= 0) {
+                return ['amount' => 0.0, 'source' => 'invoice', 'rate' => null];
+            }
+
+            $rate = (float) ($invoice->pphRate ?? 0);
+            if ($rate <= 0 && (float) ($invoice->pphBaseAmount ?? 0) > 0) {
+                $rate = $invoicePph / (float) $invoice->pphBaseAmount * 100;
+            }
+            if ($rate <= 0) {
+                $baseType = in_array($invoice->pphBaseType, ['order', 'route', 'subtotal'], true)
+                    ? $invoice->pphBaseType
+                    : 'subtotal';
+                $totalWeight = 0.0;
+                foreach ($invoice->details ?? [] as $detail) {
+                    if ($detail->order) {
+                        $totalWeight += $this->resolveOrderInvoiceWeight($detail->order, $baseType);
+                    }
+                }
+                if ($totalWeight <= 0) {
+                    $totalWeight = $this->resolveOrderInvoiceWeight($order, $baseType);
+                }
+                $rate = $totalWeight > 0 ? $invoicePph / $totalWeight * 100 : 0.0;
+            }
+
+            return [
+                'amount' => $rate > 0 ? round($salesBase * $rate / 100, 2) : 0.0,
+                'source' => 'invoice',
+                'rate' => $rate > 0 ? $rate : null,
+            ];
+        }
+
+        if ($order->orderPayment) {
+            $payment = $order->orderPayment;
+            $rate = (float) ($payment->pph_percent ?? 0);
+            if ($rate <= 0 && (float) ($payment->pph ?? 0) > 0) {
+                $paymentBase = (float) ($payment->cost ?? 0) + (float) ($payment->additional_cost ?? 0);
+                if ($paymentBase <= 0) {
+                    $paymentBase = $this->resolveOrderInvoiceWeight(
+                        $order,
+                        $order->resolvesPphIncludeOnCharge($order->customer?->pphBaseType) ? 'subtotal' : 'route'
+                    );
+                }
+                $rate = $paymentBase > 0
+                    ? (float) $payment->pph / $paymentBase * 100
+                    : (float) ($order->customer?->pph ?? 0);
+                if ($rate > 30) {
+                    // Dasar pembayaran tidak lengkap sehingga tarif turunan
+                    // tidak masuk akal; pakai nominal PPh apa adanya.
+                    return ['amount' => (float) $payment->pph, 'source' => 'direct_payment', 'rate' => null];
+                }
+                if ($rate <= 0) {
+                    return ['amount' => (float) $payment->pph, 'source' => 'direct_payment', 'rate' => null];
+                }
+            }
+            if ($rate <= 0 && $payment->pph === null) {
+                $rate = (float) ($order->customer?->pph ?? 0);
+                if ($rate > 0) {
+                    return [
+                        'amount' => round($salesBase * $rate / 100, 2),
+                        'source' => 'customer_estimate',
+                        'rate' => $rate,
+                    ];
+                }
+            }
+
+            return [
+                'amount' => $rate > 0 ? round($salesBase * $rate / 100, 2) : 0.0,
+                'source' => 'direct_payment',
+                'rate' => $rate > 0 ? $rate : null,
+            ];
+        }
+
+        $rate = (float) ($order->customer?->pph ?? 0);
+        if ($rate > 0) {
+            return [
+                'amount' => round($salesBase * $rate / 100, 2),
+                'source' => 'customer_estimate',
+                'rate' => $rate,
+            ];
+        }
+
+        return ['amount' => 0.0, 'source' => 'none', 'rate' => null];
+    }
+
+    public function resolveSalesTax(Order $order, float $salesBase): float
+    {
+        return $this->resolveSalesTaxDetails($order, $salesBase)['amount'];
+    }
+
+    /**
+     * Dasar PPh penjualan per order: harga vendor/internal ditambah biaya
+     * ditagihkan hanya bila flag PPh biaya ditagihkan order aktif.
+     */
+    public function resolveOrderSalesTaxBase(Order $order): float
+    {
+        $base = $this->resolveOrderVendorSales($order);
+
+        if ($order->resolvesPphIncludeOnCharge($order->customer?->pphBaseType)) {
+            foreach ($order->cost ?? [] as $cost) {
+                if (strtolower(trim((string) ($cost->type ?? ''))) === 'on charge') {
+                    $base += (float) ($cost->nominal ?? 0);
+                }
+            }
+        }
+
+        return $base;
+    }
+
+    /**
      * Compute the proration weight (or DPP base) of an order based on pphBaseType.
      */
     protected function resolveOrderInvoiceWeight(Order $order, string $baseType): float
@@ -261,7 +388,6 @@ class ProfitLossService
         $commissionCost = 0.0;
         $tonase = 0.0;
         $tax = 0.0;
-        $invoiceWeightCache = [];
 
         foreach ($fleet->orders ?? [] as $order) {
             $basicSales += $this->resolveOrderVendorSales($order);
@@ -290,7 +416,7 @@ class ProfitLossService
                 $tonase += (float) ($bonus->value ?? 0);
             }
 
-            $tax += $this->resolveOrderTax($order, $invoiceWeightCache);
+            $tax += $this->resolveSalesTax($order, $this->resolveOrderSalesTaxBase($order));
         }
 
         $maintenance = 0.0;
@@ -314,8 +440,8 @@ class ProfitLossService
             'tonase' => $tonase,
             'orderCost' => $orderCost,
             'maintenance' => $maintenance,
-            'tax' => $tax,
-            'netProfit' => $netProfit,
+            'tax' => round($tax, 2),
+            'netProfit' => round($netProfit, 2),
         ];
     }
 
@@ -504,10 +630,49 @@ class ProfitLossService
      */
     protected function calculateFilteredOrderTaxByFleet(callable $orderBaseQuery): array
     {
-        $taxByFleet = [];
+        $hasOrderPphColumn = Schema::hasColumn('order', 'pph_include_on_charge');
+        $hasInvoiceRate = Schema::hasColumn('invoice', 'pphRate');
+        $hasInvoiceBaseAmount = Schema::hasColumn('invoice', 'pphBaseAmount');
+        $hasPaymentPercent = Schema::hasColumn('order_payment', 'pph_percent');
+        $hasPaymentCost = Schema::hasColumn('order_payment', 'cost');
 
-        $directPaymentPerFleet = $orderBaseQuery()
-            ->join('order_payment as op', 'op.orderCode', '=', 'o.code')
+        $select = [
+            'o.code as orderCode',
+            'o.fleetCode as fleetCode',
+            'o.routeAmount',
+            'o.qty',
+            'o.price',
+            'o.vendorPrice',
+            'o.personalVendorPrice',
+            'c.pph as customerPph',
+            'c.pphBaseType as customerPphBaseType',
+            'inv.code as invoiceCode',
+            'inv.pphAmount',
+            'inv.pphBaseType',
+            'op.pph as paymentPph',
+        ];
+        if ($hasOrderPphColumn) {
+            $select[] = 'o.pph_include_on_charge';
+        }
+        if ($hasInvoiceRate) {
+            $select[] = 'inv.pphRate';
+        }
+        if ($hasInvoiceBaseAmount) {
+            $select[] = 'inv.pphBaseAmount';
+        }
+        if ($hasPaymentPercent) {
+            $select[] = 'op.pph_percent as paymentPphPercent';
+        }
+        if ($hasPaymentCost) {
+            $select[] = 'op.cost as paymentCost';
+            $select[] = 'op.additional_cost as paymentAdditionalCost';
+        }
+
+        $orders = $orderBaseQuery()
+            ->leftJoin('customer as c', function ($join) {
+                $join->on('c.code', '=', 'o.customerCode')
+                    ->whereNull('c.deleted_at');
+            })
             ->leftJoin('invoice_detail as idet', function ($join) {
                 $join->on('idet.orderCode', '=', 'o.code')
                     ->whereNull('idet.deleted_at');
@@ -516,74 +681,49 @@ class ProfitLossService
                 $join->on('inv.code', '=', 'idet.invoiceCode')
                     ->whereNull('inv.deleted_at');
             })
-            ->whereNull('inv.id')
-            ->whereNotNull('op.pph')
-            ->groupBy('o.fleetCode')
-            ->select('o.fleetCode', DB::raw('SUM(COALESCE(op.pph, 0)) as total'))
-            ->pluck('total', 'fleetCode');
+            ->leftJoin('order_payment as op', 'op.orderCode', '=', 'o.code')
+            ->select($select)
+            ->get()
+            ->unique('orderCode')
+            ->values();
 
-        foreach ($directPaymentPerFleet as $fleetCode => $amount) {
-            $taxByFleet[$fleetCode] = ($taxByFleet[$fleetCode] ?? 0.0) + (float) $amount;
+        if ($orders->isEmpty()) {
+            return [];
         }
 
-        $hasOrderPphColumn = Schema::hasColumn('order', 'pph_include_on_charge');
+        $onChargeByOrder = DB::table('order_cost')
+            ->whereIn('orderCode', $orders->pluck('orderCode')->filter()->unique()->values())
+            ->whereRaw("LOWER(TRIM(COALESCE(type, ''))) = ?", ['on charge'])
+            ->groupBy('orderCode')
+            ->select('orderCode', DB::raw('SUM(COALESCE(nominal, 0)) as total_nominal'))
+            ->pluck('total_nominal', 'orderCode')
+            ->map(fn ($value) => (float) $value)
+            ->all();
 
-        $estimatedSelect = [
-            'o.code as orderCode',
-            'o.fleetCode as fleetCode',
-            'o.routeAmount',
-            'o.qty',
-            'o.price',
-            'c.pph as customerPph',
-            'c.pphBaseType as customerPphBaseType',
-        ];
-        if ($hasOrderPphColumn) {
-            $estimatedSelect[] = 'o.pph_include_on_charge';
-        }
-
-        $estimatedOrders = $orderBaseQuery()
-            ->join('customer as c', function ($join) {
-                $join->on('c.code', '=', 'o.customerCode')
-                    ->whereNull('c.deleted_at');
-            })
-            ->where('c.pph', '>', 0)
-            ->whereNotExists(function ($sub) {
-                $sub->select(DB::raw(1))
-                    ->from('invoice_detail as idet')
-                    ->join('invoice as inv', function ($join) {
-                        $join->on('inv.code', '=', 'idet.invoiceCode')
-                            ->whereNull('inv.deleted_at');
-                    })
-                    ->whereColumn('idet.orderCode', 'o.code')
-                    ->whereNull('idet.deleted_at');
-            })
-            ->whereNotExists(function ($sub) {
-                $sub->select(DB::raw(1))
-                    ->from('order_payment as op')
-                    ->whereColumn('op.orderCode', 'o.code')
-                    ->whereNotNull('op.pph');
-            })
-            ->select($estimatedSelect)
-            ->get();
-
-        if ($estimatedOrders->isNotEmpty()) {
-            $subtotalEstimatedOrderCodes = $estimatedOrders
-                ->filter(function ($row) use ($hasOrderPphColumn) {
-                    if ($hasOrderPphColumn && $row->pph_include_on_charge !== null) {
-                        return (bool) $row->pph_include_on_charge;
-                    }
-
-                    return $row->customerPphBaseType !== 'route';
+        // Total dasar customer per faktur untuk menurunkan tarif efektif
+        // bila tarif faktur tidak tersimpan.
+        $invoiceWeights = [];
+        $invoiceCodes = $orders->pluck('invoiceCode')->filter()->unique()->values();
+        if ($invoiceCodes->isNotEmpty()) {
+            $detailSelect = ['idet.invoiceCode', 'idet.orderCode', 'o.routeAmount', 'o.qty', 'o.price'];
+            if ($hasOrderPphColumn) {
+                $detailSelect[] = 'o.pph_include_on_charge';
+            }
+            $details = DB::table('invoice_detail as idet')
+                ->leftJoin('order as o', function ($join) {
+                    $join->on('o.code', '=', 'idet.orderCode')
+                        ->whereNull('o.deleted_at');
                 })
-                ->pluck('orderCode')
-                ->filter()
-                ->unique()
-                ->values();
+                ->whereNull('idet.deleted_at')
+                ->whereIn('idet.invoiceCode', $invoiceCodes)
+                ->select($detailSelect)
+                ->get();
 
-            $estimatedOnChargeByOrder = [];
-            if ($subtotalEstimatedOrderCodes->isNotEmpty()) {
-                $estimatedOnChargeByOrder = DB::table('order_cost')
-                    ->whereIn('orderCode', $subtotalEstimatedOrderCodes)
+            $detailOnCharge = [];
+            $detailCodes = $details->pluck('orderCode')->filter()->unique()->values();
+            if ($detailCodes->isNotEmpty()) {
+                $detailOnCharge = DB::table('order_cost')
+                    ->whereIn('orderCode', $detailCodes)
                     ->whereRaw("LOWER(TRIM(COALESCE(type, ''))) = ?", ['on charge'])
                     ->groupBy('orderCode')
                     ->select('orderCode', DB::raw('SUM(COALESCE(nominal, 0)) as total_nominal'))
@@ -592,157 +732,88 @@ class ProfitLossService
                     ->all();
             }
 
-            foreach ($estimatedOrders as $row) {
-                $routeAmount = (float) ($row->routeAmount ?? 0);
-                $dpp = $routeAmount > 0
-                    ? $routeAmount
-                    : ((float) ($row->qty ?? 0) * (float) ($row->price ?? 0));
-
-                $includeOnCharge = ($hasOrderPphColumn && $row->pph_include_on_charge !== null)
-                    ? (bool) $row->pph_include_on_charge
-                    : ($row->customerPphBaseType !== 'route');
-
-                if ($includeOnCharge) {
-                    $dpp += $estimatedOnChargeByOrder[$row->orderCode] ?? 0.0;
+            $baseTypeByInvoice = $orders->pluck('pphBaseType', 'invoiceCode')->all();
+            foreach ($details as $detail) {
+                $weight = (float) ($detail->routeAmount ?? 0);
+                if ($weight <= 0) {
+                    $weight = (float) ($detail->qty ?? 0) * (float) ($detail->price ?? 0);
                 }
-
-                if ($dpp > 0) {
-                    $taxByFleet[$row->fleetCode] = ($taxByFleet[$row->fleetCode] ?? 0.0)
-                        + round($dpp * ((float) $row->customerPph / 100), 2);
+                $baseType = $baseTypeByInvoice[$detail->invoiceCode] ?? 'subtotal';
+                $include = ! $hasOrderPphColumn
+                    || ($detail->pph_include_on_charge ?? null) === null
+                    || (bool) $detail->pph_include_on_charge;
+                if ($baseType !== 'route' && $include) {
+                    $weight += $detailOnCharge[$detail->orderCode] ?? 0.0;
                 }
+                $invoiceWeights[$detail->invoiceCode] = ($invoiceWeights[$detail->invoiceCode] ?? 0.0) + $weight;
             }
         }
 
-        $invoicedSelect = [
-            'o.code as orderCode',
-            'o.fleetCode as fleetCode',
-            'o.routeAmount',
-            'inv.code as invoiceCode',
-            'inv.pphAmount',
-            'inv.pphBaseType',
-        ];
-        if ($hasOrderPphColumn) {
-            $invoicedSelect[] = 'o.pph_include_on_charge';
-        }
+        $taxByFleet = [];
+        foreach ($orders as $row) {
+            $vendorSales = (float) ($row->vendorPrice ?? 0) > 0
+                ? (float) $row->vendorPrice
+                : (float) ($row->personalVendorPrice ?? 0);
 
-        $invoicedOrders = $orderBaseQuery()
-            ->join('invoice_detail as idet', function ($join) {
-                $join->on('idet.orderCode', '=', 'o.code')
-                    ->whereNull('idet.deleted_at');
-            })
-            ->join('invoice as inv', function ($join) {
-                $join->on('inv.code', '=', 'idet.invoiceCode')
-                    ->whereNull('inv.deleted_at');
-            })
-            ->where('inv.pphAmount', '>', 0)
-            ->select($invoicedSelect)
-            ->get();
+            $includeOnCharge = ($hasOrderPphColumn && ($row->pph_include_on_charge ?? null) !== null)
+                ? (bool) $row->pph_include_on_charge
+                : (($row->customerPphBaseType ?? 'subtotal') !== 'route');
 
-        if ($invoicedOrders->isEmpty()) {
-            return $taxByFleet;
-        }
-
-        $invoiceCodes = $invoicedOrders->pluck('invoiceCode')->unique()->values();
-        $detailSelect = [
-            'idet.invoiceCode',
-            'idet.orderCode',
-            'o.id as orderId',
-            'o.routeAmount',
-        ];
-        if ($hasOrderPphColumn) {
-            $detailSelect[] = 'o.pph_include_on_charge';
-        }
-
-        $allInvoiceDetails = DB::table('invoice_detail as idet')
-            ->leftJoin('order as o', function ($join) {
-                $join->on('o.code', '=', 'idet.orderCode')
-                    ->whereNull('o.deleted_at');
-            })
-            ->whereNull('idet.deleted_at')
-            ->whereIn('idet.invoiceCode', $invoiceCodes)
-            ->select($detailSelect)
-            ->get();
-
-        $detailsByInvoice = $allInvoiceDetails->groupBy('invoiceCode');
-
-        $subtotalInvoiceCodes = $invoicedOrders
-            ->filter(fn ($row) => $row->pphBaseType !== 'route')
-            ->pluck('invoiceCode')
-            ->unique();
-
-        $onChargeByOrder = [];
-        if ($subtotalInvoiceCodes->isNotEmpty()) {
-            $involvedOrderCodes = $allInvoiceDetails
-                ->whereIn('invoiceCode', $subtotalInvoiceCodes)
-                ->pluck('orderCode')
-                ->filter()
-                ->unique()
-                ->values();
-
-            if ($involvedOrderCodes->isNotEmpty()) {
-                $onChargeByOrder = DB::table('order_cost')
-                    ->whereIn('orderCode', $involvedOrderCodes)
-                    ->whereRaw("LOWER(TRIM(COALESCE(type, ''))) = ?", ['on charge'])
-                    ->groupBy('orderCode')
-                    ->select('orderCode', DB::raw('SUM(COALESCE(nominal, 0)) as total_nominal'))
-                    ->pluck('total_nominal', 'orderCode')
-                    ->map(fn ($value) => (float) $value)
-                    ->all();
-            }
-        }
-
-        $invoiceTotalWeights = [];
-        $seenOrders = [];
-
-        foreach ($invoicedOrders as $row) {
-            if (isset($seenOrders[$row->orderCode])) {
-                continue;
-            }
-            $seenOrders[$row->orderCode] = true;
-
-            $invoicePph = (float) ($row->pphAmount ?? 0);
-            $details = $detailsByInvoice->get($row->invoiceCode, collect());
-
-            if ($details->count() <= 1) {
-                $taxByFleet[$row->fleetCode] = ($taxByFleet[$row->fleetCode] ?? 0.0) + $invoicePph;
+            $salesBase = $vendorSales + ($includeOnCharge ? ($onChargeByOrder[$row->orderCode] ?? 0.0) : 0.0);
+            if ($salesBase <= 0) {
                 continue;
             }
 
-            $baseType = in_array($row->pphBaseType, ['order', 'route', 'subtotal'], true)
-                ? $row->pphBaseType
-                : 'subtotal';
-            $cacheKey = $row->invoiceCode.'|'.$baseType;
+            $customerRate = (float) ($row->customerPph ?? 0);
+            $amount = 0.0;
 
-            if (! array_key_exists($cacheKey, $invoiceTotalWeights)) {
-                $totalWeight = 0.0;
-                foreach ($details as $detail) {
-                    if ($detail->orderId === null) {
-                        continue;
+            if (! empty($row->invoiceCode)) {
+                $invoicePph = (float) ($row->pphAmount ?? 0);
+                if ($invoicePph > 0) {
+                    $rate = $hasInvoiceRate ? (float) ($row->pphRate ?? 0) : 0.0;
+                    if ($rate <= 0 && $hasInvoiceBaseAmount && (float) ($row->pphBaseAmount ?? 0) > 0) {
+                        $rate = $invoicePph / (float) $row->pphBaseAmount * 100;
                     }
-                    $weight = (float) ($detail->routeAmount ?? 0);
-                    $detailIncludeOnCharge = ! $hasOrderPphColumn
-                        || $detail->pph_include_on_charge === null
-                        || (bool) $detail->pph_include_on_charge;
-                    if ($baseType !== 'route' && $detailIncludeOnCharge) {
-                        $weight += $onChargeByOrder[$detail->orderCode] ?? 0.0;
+                    if ($rate <= 0) {
+                        $totalWeight = $invoiceWeights[$row->invoiceCode] ?? 0.0;
+                        $rate = $totalWeight > 0 ? $invoicePph / $totalWeight * 100 : 0.0;
                     }
-                    $totalWeight += $weight;
+                    $amount = $rate > 0 ? round($salesBase * $rate / 100, 2) : 0.0;
                 }
-                $invoiceTotalWeights[$cacheKey] = $totalWeight;
+            } elseif (($row->paymentPph ?? null) !== null || $hasPaymentPercent) {
+                $paymentPph = $row->paymentPph ?? null;
+                $rate = $hasPaymentPercent ? (float) ($row->paymentPphPercent ?? 0) : 0.0;
+                if ($rate <= 0 && (float) ($paymentPph ?? 0) > 0) {
+                    $paymentBase = $hasPaymentCost
+                        ? (float) ($row->paymentCost ?? 0) + (float) ($row->paymentAdditionalCost ?? 0)
+                        : 0.0;
+                    if ($paymentBase <= 0) {
+                        $paymentBase = (float) ($row->routeAmount ?? 0);
+                        if ($paymentBase <= 0) {
+                            $paymentBase = (float) ($row->qty ?? 0) * (float) ($row->price ?? 0);
+                        }
+                        if ($includeOnCharge) {
+                            $paymentBase += $onChargeByOrder[$row->orderCode] ?? 0.0;
+                        }
+                    }
+                    $rate = $paymentBase > 0 ? (float) $paymentPph / $paymentBase * 100 : $customerRate;
+                    if ($rate <= 0 || $rate > 30) {
+                        $amount = (float) $paymentPph;
+                        $rate = 0.0;
+                    }
+                }
+                if ($rate <= 0 && $paymentPph === null) {
+                    $rate = $customerRate;
+                }
+                if ($amount <= 0 && $rate > 0) {
+                    $amount = round($salesBase * $rate / 100, 2);
+                }
+            } elseif ($customerRate > 0) {
+                $amount = round($salesBase * $customerRate / 100, 2);
             }
 
-            $totalWeight = $invoiceTotalWeights[$cacheKey];
-            $orderWeight = (float) ($row->routeAmount ?? 0);
-            $rowIncludeOnCharge = ! $hasOrderPphColumn
-                || $row->pph_include_on_charge === null
-                || (bool) $row->pph_include_on_charge;
-            if ($baseType !== 'route' && $rowIncludeOnCharge) {
-                $orderWeight += $onChargeByOrder[$row->orderCode] ?? 0.0;
-            }
-
-            if ($totalWeight > 0) {
-                $taxByFleet[$row->fleetCode] = ($taxByFleet[$row->fleetCode] ?? 0.0)
-                    + round($invoicePph * ($orderWeight / $totalWeight), 2);
+            if ($amount > 0) {
+                $taxByFleet[$row->fleetCode] = ($taxByFleet[$row->fleetCode] ?? 0.0) + $amount;
             }
         }
 
