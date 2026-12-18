@@ -193,6 +193,9 @@ class CustomerService
         // yang belum memiliki pembayaran maupun claim.
         $this->invoiceService->synchronizeCustomerTaxSettings($data);
 
+        // Jatuh tempo invoice belum lunas mengikuti durasi master terbaru.
+        $this->invoiceService->synchronizeCustomerDueDates($data);
+
         if (isset($request->picName)) {
             $data->pic()->delete();
             $this->storeCustomerPic($request, $data->code);

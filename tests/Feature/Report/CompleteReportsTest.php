@@ -411,6 +411,51 @@ class CompleteReportsTest extends TestCase
         $this->assertSame(45, (int) $customer->fresh()->dueDateDuration);
     }
 
+    public function test_customer_duration_update_recomputes_unpaid_invoice_due_dates(): void
+    {
+        $customer = Customer::query()->first();
+        $this->assertNotNull($customer);
+
+        $unpaid = Invoice::create([
+            'code' => 'INV-DUE-'.uniqid(),
+            'customerCode' => $customer->code,
+            'invoiceDate' => '2026-11-07',
+            'overdueDate' => '2026-11-09',
+            'status' => Invoice::STATUS_CREATE,
+        ]);
+        $paid = Invoice::create([
+            'code' => 'INV-DUE-'.uniqid(),
+            'customerCode' => $customer->code,
+            'invoiceDate' => '2026-11-07',
+            'overdueDate' => '2026-11-09',
+            'status' => Invoice::STATUS_FULL,
+        ]);
+        \App\Models\Finance\InvoicePayment::create([
+            'code' => 'INVP-DUE-'.uniqid(),
+            'invoiceCode' => $paid->code,
+            'paymentDate' => '2026-11-08',
+            'nominal' => 100_000,
+            'amount' => 100_000,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->put(route('master.customer.update', $customer->id), [
+                'code' => $customer->code,
+                'name' => $customer->name,
+                'ppn' => $customer->ppn ?? 0,
+                'pph' => $customer->pph ?? 0,
+                'pphBaseType' => $customer->pphBaseType ?: 'subtotal',
+                'companyCode' => $customer->companyCode,
+                'dueDateDuration' => 60,
+                'type' => $customer->type,
+                'isDo' => $customer->isDo,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame('2027-01-06', $unpaid->fresh()->overdueDate);
+        $this->assertSame('2026-11-09', $paid->fresh()->overdueDate);
+    }
+
     public function test_commission_process_needs_only_component_and_period(): void
     {
         $component = CostComponent::create([

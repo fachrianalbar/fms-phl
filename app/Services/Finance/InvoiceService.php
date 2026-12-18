@@ -176,6 +176,57 @@ class InvoiceService
      * pembayaran/claim. Invoice yang sudah tersettle tidak boleh berubah agar
      * histori transaksi keuangan tetap konsisten.
      */
+    /**
+     * Jatuh tempo invoice mengikuti durasi master pelanggan
+     * (invoiceDate + dueDateDuration). Nilai dari form dipakai bila terisi
+     * (form menghitungnya dari durasi yang sama); tanpa durasi master,
+     * gunakan fallback lama.
+     */
+    protected function resolveOverdueDate($invoiceDate, $requestedOverdueDate, $dueDateDuration, int $fallbackDays): string
+    {
+        if ($requestedOverdueDate) {
+            return Carbon::parse($requestedOverdueDate)->toDateString();
+        }
+
+        $days = $dueDateDuration !== null ? (int) $dueDateDuration : $fallbackDays;
+
+        return Carbon::parse($invoiceDate)->addDays($days)->toDateString();
+    }
+
+    /**
+     * Samakan jatuh tempo invoice belum lunas dengan durasi master pelanggan
+     * saat ini. Dipanggil setiap master pelanggan disimpan agar perubahan
+     * durasi langsung berlaku ke piutang yang masih terbuka.
+     */
+    public function synchronizeCustomerDueDates(Customer $customer): int
+    {
+        if ($customer->dueDateDuration === null) {
+            return 0;
+        }
+
+        $duration = (int) $customer->dueDateDuration;
+        $updated = 0;
+
+        $invoices = $this->service->newQuery()
+            ->where('customerCode', $customer->code)
+            ->where('status', '!=', Invoice::STATUS_FULL)
+            ->get(['id', 'invoiceDate', 'overdueDate']);
+
+        foreach ($invoices as $invoice) {
+            if (! $invoice->invoiceDate) {
+                continue;
+            }
+
+            $due = Carbon::parse($invoice->invoiceDate)->addDays($duration)->toDateString();
+            if ($invoice->overdueDate !== $due) {
+                $this->service->where('id', $invoice->id)->update(['overdueDate' => $due]);
+                $updated++;
+            }
+        }
+
+        return $updated;
+    }
+
     public function synchronizeCustomerTaxSettings(Customer $customer): int
     {
         $ppnRate = (float) ($customer->ppn ?? 0);
@@ -357,7 +408,7 @@ class InvoiceService
             'receiptNumber' => $request->receiptNumber,
             'poNumber' => $request->poNumber,
             'invoiceDate' => $request->invoiceDate,
-            'overdueDate' => Carbon::parse($request->invoiceDate)->addDays(2)->toDateString(),
+            'overdueDate' => $this->resolveOverdueDate($request->invoiceDate, $request->overdueDate, $customer->dueDateDuration, 2),
             'notes' => $request->notes,
             'usePpn' => $usePpn,
             'usePph' => $usePph,
@@ -425,7 +476,7 @@ class InvoiceService
             'receiptNumber' => $request->receiptNumber,
             'poNumber' => $request->poNumber,
             'invoiceDate' => $request->invoiceDate,
-            'overdueDate' => $request->overdueDate ? Carbon::parse($request->overdueDate)->toDateString() : Carbon::parse($request->invoiceDate)->addDays(30)->toDateString(),
+            'overdueDate' => $this->resolveOverdueDate($request->invoiceDate, $request->overdueDate, $this->customer->where('code', $invoice->customerCode)->value('dueDateDuration'), 30),
             'notes' => $request->notes,
         ], $taxAttributes));
 
