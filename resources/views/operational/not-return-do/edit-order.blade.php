@@ -356,7 +356,7 @@
                                 <option selected="" disabled="" value="">{{ __('general.choose') }}...</option>
                                 @foreach ($route as $item)
                                     <option value="{{ $item->code }}" {{ $item->code == $data->routeCode ? 'selected' : '' }}>
-                                        {{ $item->name . ' (' . ($item->originLocation->name ?? '') . ($item->destinationLocation ? ' - ' . $item->destinationLocation->name : '') . ') - ' . $item->description }}
+                                        {{ $item->name . ' (' . ($item->originLocation->name ?? '') . ($item->destinationLocation ? ' - ' . $item->destinationLocation->name : '') . ') - ' . $item->description . ($item->customerCode ? ' · ' . $item->customerCode : '') }}
                                     </option>
                                 @endforeach
                             </select>
@@ -1233,6 +1233,22 @@
                 },
                 success: function(response) {
                     if (response.success) {
+                        // Rute terpasang milik customer lain: alihkan ke rute
+                        // setara milik customer ini hanya saat harga master
+                        // memang dipakai (toggle aktif / rute diganti manual /
+                        // customer diganti), agar membuka halaman saja tidak
+                        // mengubah harga order.
+                        const routeSwitchedManually = (routeCode !== originalRouteCode);
+                        const customerSwitched = (customerCode && customerCode !== originalCustomerCode);
+                        if (response.resolvedRouteCode && response.resolvedRouteCode !== routeCode && (isUpdateMaster || routeSwitchedManually || customerSwitched)) {
+                            $('#routeData').val(response.resolvedRouteCode).trigger('change.select2');
+                            $('#priceNote').html('Rute disesuaikan ke master rute pelanggan ini. Harga mengikuti master rute pelanggan.');
+                            // Hitung ulang langsung dengan rute pelanggan ini
+                            // (event change Select2 tidak selalu memicu handler).
+                            updatePriceInfo();
+                            return;
+                        }
+
                         // Update fleet type
                         $('#fleetTypeDisplay').text(response.fleetType || '-');
 
@@ -1312,10 +1328,15 @@
                         $('#vendorPriceCard').show();
 
                         let noteText = '';
+                        if (response.routeCustomerMismatch && response.resolvedRouteCode && !useMaster) {
+                            noteText = 'Rute terpasang terdaftar atas pelanggan <strong>' + (response.routeCustomerCode || '-') + '</strong>. Aktifkan "Update Harga dari Master Terbaru" untuk memakai rute pelanggan ini (Rp ' + formatNumber(response.price || 0) + '). ';
+                        } else if (response.routeCustomerMismatch && !response.resolvedRouteCode) {
+                            noteText = 'Rute ini terdaftar atas pelanggan <strong>' + (response.routeCustomerCode || '-') + '</strong> dan tidak ada rute setara untuk pelanggan ini, jadi harga master mengikuti rute tersebut. ';
+                        }
                         if (useMaster) {
-                            noteText = 'Harga dihitung dari <strong>Master Rute Terbaru</strong> (Rp ' + formatNumber(unitPrice) + ') × Qty (' + qty + '). Fleet type: <strong>' + response.fleetType + '</strong>';
+                            noteText += 'Harga dihitung dari <strong>Master Rute Terbaru</strong> (Rp ' + formatNumber(unitPrice) + ') × Qty (' + qty + '). Fleet type: <strong>' + response.fleetType + '</strong>';
                         } else {
-                            noteText = 'Harga dihitung menggunakan <strong>Harga Order Satuan Lama</strong> (Rp ' + formatNumber(unitPrice) + ') × Qty (' + qty + '). Centang "Update Harga dari Master Terbaru" jika ingin memperbarui harga satuan. Fleet type: <strong>' + response.fleetType + '</strong>';
+                            noteText += 'Harga dihitung menggunakan <strong>Harga Order Satuan Lama</strong> (Rp ' + formatNumber(unitPrice) + ') × Qty (' + qty + '). Centang "Update Harga dari Master Terbaru" jika ingin memperbarui harga satuan. Fleet type: <strong>' + response.fleetType + '</strong>';
                         }
                         $('#priceNote').html(noteText);
                     }

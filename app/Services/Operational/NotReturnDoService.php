@@ -119,6 +119,17 @@ class NotReturnDoService
         $isCustomerChanged = ($request->has('customerCode') && ! empty($request->customerCode) && $order->customerCode !== $request->customerCode);
 
         if ($isUpdateMasterPrice || $order->routeCode !== $request->routeData || $isCustomerChanged) {
+            // Bila rute terpasang milik customer lain dan ada rute setara milik
+            // customer order ini, pakai rute setara tersebut (harga master
+            // customer ini) dan simpan kodenya sebagai rute order.
+            if ($route->customerCode && $route->customerCode !== $customerCode) {
+                $resolvedRoute = $route->resolveForCustomer($customerCode);
+                if ($resolvedRoute) {
+                    $route = $resolvedRoute;
+                    $request->merge(['routeData' => $resolvedRoute->code]);
+                }
+            }
+
             // Update to latest master route prices
             $priceSingle = (float) ($route->price ?? 0);
             $routeAmount = (float) ($priceSingle * $qty);

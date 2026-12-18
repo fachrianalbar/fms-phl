@@ -46,6 +46,37 @@ class Route extends Model
         return $this->belongsTo(Customer::class, 'customerCode', 'code');
     }
 
+    /**
+     * Cari rute setara milik customer tertentu (nama, asal, tujuan, tipe rute,
+     * dan material sama). Dipakai saat order menunjuk rute milik customer lain
+     * agar harga master mengikuti master rute customer order tersebut.
+     */
+    public function resolveForCustomer(?string $customerCode): ?Route
+    {
+        if (! $customerCode || $this->customerCode === $customerCode) {
+            return null;
+        }
+
+        $query = static::query()
+            ->where('customerCode', $customerCode)
+            ->where('name', $this->name)
+            ->where('originLocationCode', $this->originLocationCode)
+            ->where('destinationLocationCode', $this->destinationLocationCode)
+            ->where('routeTypeCode', $this->routeTypeCode);
+
+        $exact = (clone $query)
+            ->where('materialCode', $this->materialCode ?? '')
+            ->first();
+
+        if ($exact) {
+            return $exact;
+        }
+
+        $candidates = $query->get();
+
+        return $candidates->count() === 1 ? $candidates->first() : null;
+    }
+
     public function originLocation()
     {
         return $this->belongsTo(Location::class, 'originLocationCode', 'code');

@@ -708,6 +708,18 @@ class OrderService
             throw new \Exception('Route dengan code ' . $request->routeData . ' tidak ditemukan');
         }
 
+        // Bila rute terpilih milik customer lain dan ada rute setara milik
+        // customer order ini, pakai rute setara tersebut agar harga master
+        // mengikuti customer yang benar.
+        $orderCustomerCode = $request->customerCode ?? $existingOrder?->customerCode;
+        if ($route->customerCode && $orderCustomerCode && $route->customerCode !== $orderCustomerCode) {
+            $resolvedRoute = $route->resolveForCustomer($orderCustomerCode);
+            if ($resolvedRoute) {
+                $route = $resolvedRoute;
+                $request->merge(['routeData' => $resolvedRoute->code]);
+            }
+        }
+
         // Debug: log route data
         logger()->info('Route data for order', [
             'routeCode' => $route->code,

@@ -1236,6 +1236,20 @@ class OrderController extends Controller
                 $route = Route::where('code', $routeCode)->first();
 
                 if ($route) {
+                    // Order bisa menunjuk rute milik customer lain (label rute
+                    // identik). Bila ada rute setara milik customer ini, harga
+                    // master mengikuti rute customer tersebut.
+                    if ($customerCode && $route->customerCode && $route->customerCode !== $customerCode) {
+                        $response['routeCustomerMismatch'] = true;
+                        $response['routeCustomerCode'] = $route->customerCode;
+
+                        $resolvedRoute = $route->resolveForCustomer($customerCode);
+                        if ($resolvedRoute) {
+                            $response['resolvedRouteCode'] = $resolvedRoute->code;
+                            $route = $resolvedRoute;
+                        }
+                    }
+
                     $unitPrice = (float) ($route->price ?? 0);
                     $routeAmount = $unitPrice * $qty;
 
