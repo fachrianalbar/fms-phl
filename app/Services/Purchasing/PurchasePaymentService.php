@@ -698,6 +698,8 @@ class PurchasePaymentService
             throw new \DomainException('Data pembelian tidak ditemukan.', 422);
         }
 
+        $this->assertNotLockedByNota([$purchase->code], $request->supplierPaymentNotaCode ?? null);
+
         $paymentAmount = (float) str_replace(['Rp', '.', ',', ' '], '', (string) $request->nominal);
         $billing = (float) $this->billingOf($purchase);
         $paid = (float) $purchase->paidAmount;
@@ -785,6 +787,23 @@ class PurchasePaymentService
      * & saldo bank → alokasi per pembelian (history + mutasi) → update saldo
      * → simpan batch. Semua dijalankan dalam satu DB transaction oleh caller.
      */
+    /**
+     * PO yang masuk nota pembayaran supplier aktif tidak boleh dibayar
+     * di luar notanya.
+     */
+    private function assertNotLockedByNota(array $purchaseCodes, ?string $notaCode): void
+    {
+        $locks = SupplierPaymentNotaService::activeLocks($purchaseCodes);
+
+        foreach ($locks as $purchaseCode => $lockingNota) {
+            if ($notaCode !== null && $lockingNota === $notaCode) {
+                continue;
+            }
+
+            throw new \DomainException('PO '.$purchaseCode.' sedang masuk nota '.$lockingNota.' yang menunggu pembayaran. Bayar melalui nota tersebut atau batalkan notanya terlebih dahulu.', 409);
+        }
+    }
+
     public function storeBatch($request, string $title): array
     {
         $requestKey = trim((string) $request->requestKey);
@@ -851,6 +870,8 @@ class PurchasePaymentService
         if ($foundCodes->count() !== $requestedCodes->count() || $foundCodes->all() !== $requestedCodes->all()) {
             throw new \DomainException('Satu atau beberapa data pembelian tidak ditemukan.', 422);
         }
+
+        $this->assertNotLockedByNota($purchaseCodes, $request->supplierPaymentNotaCode ?? null);
 
         $batchCode = GenerateCode::generateUniqueCode('FSP', 'supplier_payment_batch');
         $fullyPaidCount = 0;

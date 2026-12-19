@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature\Purchasing;
+
+use App\Models\Purchasing\Purchase;
+use App\Models\Purchasing\SupplierPaymentNota;
+use App\Services\Purchasing\PurchasePaymentService;
+use App\Services\Purchasing\SupplierPaymentNotaService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class SupplierPaymentNotaTest extends TestCase
+{
+    private string $supplierCode;
+
+    private string $bankCode;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->supplierCode = DB::table('supplier')->whereNull('deleted_at')->value('code');
+        $this->bankCode = DB::table('user_bank')
+            ->where('type', 2)
+            ->where('rekening_type', 'internal')
+            ->whereNull('deleted_at')
+            ->value('code');
+    }
+
+    private function makePurchase(int $amount): Purchase
+    {
+        $code = 'PO-TEST-'.Str::upper(Str::random(8));
+
+        $purchase = Purchase::create([
+            'code' => $code,
+            'supplierCode' => $this->supplierCode,
+            'date' => now()->format('Y-m-d'),
+            'time' => '10:00:00',
+            'dueDate' => now()->addDays(14)->format('Y-m-d'),
+            'status' => 1,
+            'paymentStatus' => 'Unpaid',
+            'paidAmount' => 0,
+            'totalPrice' => $amount,
+            'ppn' => 0,
+            'is_direct' => 0,
+        ]);
+
+        DB::table('purchase_detail')->insert([
+            'id' => (string) Str::uuid(),
+            'code' => 'PD-TEST-'.Str::upper(Str::random(8)),
+            'purchaseCode' => $code,
+            'itemCode' => DB::table('item')->value('code'),
+            'qty' => 1,
+            'receivedQty' => 1,
+            'price' => $amount,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $purchase->fresh('details');
+    }
+
+    private function notaService(): SupplierPaymentNotaService
+    {
+        return app(SupplierPaymentNotaService::class);
+    }
+
+    public function test_nota_locks_purchase_until_paid(): void
+    {
+        $purchase = $this->makePurchase(150000);
+        $service = $this->notaService();
+
+        $nota = $service->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 150000],
+        ], 'Tes nota', 'tester');
+
+        $this->assertSame('pending', $nota->status);
+        $this->assertSame(150000, $nota->totalAmount);
+        $this->assertMatchesRegularExpression('#^NPS/\d{4}/\d{4}$#', $nota->code);
+
+        // Pembayaran langsung ditolak karena PO terkunci nota.
+        $directRequest = new Request([
+            'requestKey' => (string) Str::uuid(),
+            'payments' => [[
+                'purchase_code' => $purchase->code,
+                'amount' => 150000,
+                'expected_remaining' => 150000,
+            ]],
+            'date' => now()->format('Y-m-d'),
+            'userBankCode' => $this->bankCode,
+        ]);
+
+        $locked = false;
+        try {
+            DB::transaction(fn () => app(PurchasePaymentService::class)->storeBatch($directRequest, 'Tes'));
+        } catch (\DomainException $exception) {
+            $locked = str_contains($exception->getMessage(), $nota->code);
+        }
+        $this->assertTrue($locked, 'Pembayaran langsung harus ditolak saat PO masuk nota aktif.');
+
+        // Bayar melalui nota.
+        $service->pay($nota->fresh(), now()->format('Y-m-d'), $this->bankCode, 'kasir');
+
+        $nota->refresh();
+        $purchase->refresh();
+
+        $this->assertSame('paid', $nota->status);
+        $this->assertNotEmpty($nota->batchCode);
+        $this->assertSame('Paid', $purchase->paymentStatus);
+        $this->assertSame(150000, (int) $purchase->paidAmount);
+        $this->assertDatabaseHas('purchase_payment_histories', [
+            'purchaseCode' => $purchase->code,
+            'batch_code' => $nota->batchCode,
+            'amount' => 150000,
+        ]);
+    }
+
+    public function test_cancel_releases_lock_and_partial_payment_works(): void
+    {
+        $purchase = $this->makePurchase(200000);
+        $service = $this->notaService();
+
+        $nota = $service->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 200000],
+        ], null, 'tester');
+
+        $service->cancel($nota->fresh());
+        $this->assertSame('cancelled', $nota->fresh()->status);
+
+        // Setelah batal, nota baru dengan nominal sebagian dapat dibuat dan dibayar.
+        $nota2 = $service->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 50000],
+        ], null, 'tester');
+
+        $service->pay($nota2->fresh(), now()->format('Y-m-d'), $this->bankCode, 'kasir');
+
+        $purchase->refresh();
+        $this->assertSame('Partial', $purchase->paymentStatus);
+        $this->assertSame(50000, (int) $purchase->paidAmount);
+    }
+
+    public function test_create_rejects_other_supplier_purchase(): void
+    {
+        $otherSupplier = DB::table('supplier')
+            ->whereNull('deleted_at')
+            ->where('code', '!=', $this->supplierCode)
+            ->value('code');
+
+        if (! $otherSupplier) {
+            $this->markTestSkipped('Hanya satu supplier di database.');
+        }
+
+        $purchase = $this->makePurchase(100000);
+
+        $this->expectException(\DomainException::class);
+        $this->notaService()->create($otherSupplier, [
+            ['purchase_code' => $purchase->code, 'amount' => 100000],
+        ], null, 'tester');
+    }
+
+    public function test_grouped_detail_totals_match_nota_total(): void
+    {
+        $first = $this->makePurchase(120000);
+        $second = $this->makePurchase(80000);
+        $service = $this->notaService();
+
+        $nota = $service->create($this->supplierCode, [
+            ['purchase_code' => $first->code, 'amount' => 120000],
+            ['purchase_code' => $second->code, 'amount' => 80000],
+        ], null, 'tester');
+
+        $grouped = $service->groupedDetail($nota->fresh());
+        $blockSum = collect($grouped['blocks'])->sum('total');
+
+        $this->assertSame(200000, $grouped['grandTotal']);
+        $this->assertSame(200000, $blockSum);
+    }
+}

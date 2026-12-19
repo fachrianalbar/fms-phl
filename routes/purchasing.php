@@ -3,6 +3,7 @@
 use App\Http\Controllers\Purchasing\DirectPurchaseController;
 use App\Http\Controllers\Purchasing\PurchaseController;
 use App\Http\Controllers\Purchasing\PurchasePaymentController;
+use App\Http\Controllers\Purchasing\SupplierPaymentNotaController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -46,6 +47,18 @@ Route::prefix('purchasing')->name('purchasing.')->group(function () {
 
         // Detail pembelian + riwayat pembayaran (ajax)
         Route::get('detail/{purchaseCode}', [PurchasePaymentController::class, 'detail'])->name('detail');
+    });
+
+    // Nota Pembayaran Supplier (pengajuan ke kasir)
+    Route::prefix('supplier-payment-nota')->name('supplier-payment-nota.')->group(function () {
+        Route::get('/', [SupplierPaymentNotaController::class, 'index'])->name('index');
+        Route::get('create', [SupplierPaymentNotaController::class, 'create'])->name('create');
+        Route::post('/', [SupplierPaymentNotaController::class, 'store'])->name('store');
+        Route::get('unpaid/{supplierCode}', [SupplierPaymentNotaController::class, 'unpaidPurchases'])->name('unpaid');
+        Route::get('{code}/pdf', [SupplierPaymentNotaController::class, 'pdf'])->name('pdf')->where('code', '.*');
+        Route::post('{code}/pay', [SupplierPaymentNotaController::class, 'pay'])->name('pay')->where('code', '.*');
+        Route::post('{code}/cancel', [SupplierPaymentNotaController::class, 'cancel'])->name('cancel')->where('code', '.*');
+        Route::get('{code}', [SupplierPaymentNotaController::class, 'show'])->name('show')->where('code', '.*');
     });
 
     // Hutang Supplier Lunas (arsip)

@@ -64,6 +64,10 @@
                     class="btn btn-icon btn-sm bg-danger-subtle" data-bs-toggle="tooltip" title="Export PDF">
                     <i class="mdi mdi-file-pdf-box fs-14 text-danger"></i>
                 </a>
+                <a href="{{ route('purchasing.supplier-payment-nota.create') }}"
+                    class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm">
+                    <i class="mdi mdi-file-document-edit me-1"></i>Buat Nota Pembayaran
+                </a>
                 <a href="{{ route('purchasing.purchase-payment.paid') }}"
                     class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm">
                     <i class="mdi mdi-cash-check me-1"></i>Hutang Lunas

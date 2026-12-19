@@ -1,0 +1,173 @@
+@extends('layouts.main', [
+    'title' => $title,
+    'pageTitle' => $title,
+    'firstSegment' => 'Supplier',
+    'secondSegment' => $title,
+])
+
+@section('content')
+    <div class="col-sm-12">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+            <div>
+                <h4 class="fw-bold mb-0 text-dark">Nota {{ $nota->code }}</h4>
+                <p class="text-muted mb-0 fs-12">
+                    {{ $nota->supplier?->name ?? $nota->supplierCode }} · dibuat {{ $nota->created_at?->format('d-m-Y') }}
+                    @if ($nota->createdBy) oleh {{ $nota->createdBy }} @endif
+                </p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{{ route($view . 'pdf', $nota->code) }}" target="_blank" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                    <i class="mdi mdi-file-pdf-box me-1"></i> Cetak Nota (PDF)
+                </a>
+                <a href="{{ route($view . 'index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Kembali</a>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-3"><div class="card-body">
+                    <div class="text-muted fs-12">Status</div>
+                    @if ($nota->status === 'pending')
+                        <span class="badge bg-warning text-dark">Menunggu Pembayaran</span>
+                    @elseif ($nota->status === 'paid')
+                        <span class="badge bg-success">Lunas</span>
+                    @else
+                        <span class="badge bg-secondary">Dibatalkan</span>
+                    @endif
+                </div></div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-3"><div class="card-body">
+                    <div class="text-muted fs-12">Total Nota</div>
+                    <div class="fw-bold fs-18">Rp {{ number_format($nota->totalAmount, 0, ',', '.') }}</div>
+                </div></div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-3"><div class="card-body">
+                    <div class="text-muted fs-12">Tanggal Bayar</div>
+                    <div class="fw-bold fs-18">{{ $nota->paidDate ? \Illuminate\Support\Carbon::parse($nota->paidDate)->format('d-m-Y') : '-' }}</div>
+                </div></div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-3"><div class="card-body">
+                    <div class="text-muted fs-12">Kode Pembayaran</div>
+                    <div class="fw-bold fs-18">{{ $nota->batchCode ?? '-' }}</div>
+                </div></div>
+            </div>
+        </div>
+
+        @if ($nota->description)
+            <div class="alert alert-light border mb-4">{{ $nota->description }}</div>
+        @endif
+
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-body">
+                <div class="fw-semibold mb-3">Rincian per Perusahaan Mobil</div>
+                @forelse ($blocks as $block)
+                    <div class="fw-semibold mt-3 mb-2">{{ $block['label'] }}</div>
+                    <div class="table-responsive mb-2">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr><th>No PO</th><th>Tgl Pembelian</th><th>Plat Mobil</th><th class="text-end">Nominal</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($block['rows'] as $row)
+                                    <tr>
+                                        <td>{{ $row['purchaseCode'] }}</td>
+                                        <td>{{ $row['dateLabel'] }}</td>
+                                        <td>{{ $row['plate'] }}</td>
+                                        <td class="text-end">Rp {{ number_format($row['amount'], 0, ',', '.') }}</td>
+                                    </tr>
+                                @endforeach
+                                <tr class="fw-semibold">
+                                    <td colspan="3" class="text-end">Total {{ $block['label'] }}</td>
+                                    <td class="text-end">Rp {{ number_format($block['total'], 0, ',', '.') }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                @empty
+                    <p class="text-muted mb-0">Tidak ada rincian.</p>
+                @endforelse
+                <div class="d-flex justify-content-end mt-3">
+                    <div class="fw-bold">Grand Total: Rp {{ number_format($grandTotal, 0, ',', '.') }}</div>
+                </div>
+            </div>
+        </div>
+
+        @if ($nota->status === 'pending')
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-body">
+                    <div class="fw-semibold mb-3">Pembayaran oleh Kasir</div>
+                    <form method="POST" action="{{ route($view . 'pay', $nota->code) }}" class="row g-3 align-items-end" id="pay-form">
+                        @csrf
+                        <div class="col-md-4">
+                            <label class="form-label fs-12 fw-semibold">Tanggal Bayar</label>
+                            <input type="date" name="paidDate" class="form-control" value="{{ now()->format('Y-m-d') }}" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fs-12 fw-semibold">Rekening Sumber Dana</label>
+                            <select name="userBankCode" class="form-select" required>
+                                <option value="">Pilih rekening</option>
+                                @foreach ($banks as $bank)
+                                    <option value="{{ $bank->code }}">{{ ($bank->bank->name ?? 'Bank') . ' · ' . $bank->accountNumber . ' · ' . $bank->accountName }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3 d-flex gap-2">
+                            <button type="submit" class="btn btn-success rounded-pill px-4">Bayar Nota</button>
+                        </div>
+                    </form>
+                    <form method="POST" action="{{ route($view . 'cancel', $nota->code) }}" class="mt-3" id="cancel-form">
+                        @csrf
+                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">Batalkan Nota</button>
+                        <span class="text-muted fs-12 ms-2">Pembatalan melepas kunci PO di nota ini.</span>
+                    </form>
+                </div>
+            </div>
+        @endif
+    </div>
+@endsection
+
+@push('script')
+    <script src="{{ asset('assets/js/sweet-alert/sweetalert2.min.js') }}"></script>
+    <script src="{{ asset('assets/js/sweet-alert/sweetalert.min.js') }}"></script>
+    <script>
+        const payForm = document.getElementById('pay-form');
+        if (payForm) {
+            payForm.addEventListener('submit', function (event) {
+                event.preventDefault();
+                Swal.fire({
+                    title: 'Bayar nota ini?',
+                    text: 'Pembayaran akan langsung tercatat ke PO, riwayat pembayaran, dan mutasi bank.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, bayar',
+                    cancelButtonText: 'Batal'
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        payForm.submit();
+                    }
+                });
+            });
+        }
+        const cancelForm = document.getElementById('cancel-form');
+        if (cancelForm) {
+            cancelForm.addEventListener('submit', function (event) {
+                event.preventDefault();
+                Swal.fire({
+                    title: 'Batalkan nota ini?',
+                    text: 'PO di dalamnya dapat dibayar kembali melalui jalur biasa.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, batalkan',
+                    cancelButtonText: 'Kembali'
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        cancelForm.submit();
+                    }
+                });
+            });
+        }
+    </script>
+@endpush
