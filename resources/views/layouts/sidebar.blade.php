@@ -103,6 +103,8 @@
         'report/item-prices' => 'mdi-tag-text-outline',
         'report/drivers' => 'mdi-account-tie-hat-outline',
         'report/supplier-payment' => 'mdi-bank-transfer-out',
+        'report/factory-tax-report' => 'mdi-file-document-multiple-outline',
+        'report/vendor-tax-report' => 'mdi-file-document-check-outline',
     ];
 @endphp
 

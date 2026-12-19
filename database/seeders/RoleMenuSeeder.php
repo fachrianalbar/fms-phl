@@ -213,11 +213,13 @@ class RoleMenuSeeder extends Seeder
             'OVERALL_REPORT' => 'PROFIT_LOSS',
             'COMMISSION_REPORT' => 'DRIVER_SALARY',
             'OMSET_REPORT' => 'DRIVER_SALARY',
+            'REPORT_FACTORY_TAX' => 'FACTORY_TAX_REPORT',
+            'REPORT_VENDOR_TAX' => 'VENDOR_TAX_REPORT',
         ];
 
         foreach ($desired as $roleCode => $codes) {
             foreach ($followers as $newCode => $sourceCode) {
-                if (isset($codes[$sourceCode]) && isset($validSet[$newCode])) {
+                if (isset($desired[$roleCode][$sourceCode]) && isset($validSet[$newCode])) {
                     $desired[$roleCode][$newCode] = true;
                 }
             }
