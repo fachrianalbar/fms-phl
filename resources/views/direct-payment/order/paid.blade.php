@@ -822,7 +822,16 @@
                 { "data": 'DT_RowIndex', "className": 'text-center align-middle', "orderable": false, "searchable": false },
                 { "data": 'code', "className": 'align-middle' },
                 { "data": 'nota_date', "className": 'align-middle text-center' },
-                { "data": 'order_date', "className": 'align-middle text-center' },
+                { "data": 'order_date', "className": 'align-middle text-center', "render": function(data, type, row) {
+                    if (type !== 'display') return data || '';
+                    if (row && row.order_date_range) {
+                        return '<span class="text-nowrap text-secondary fs-12 font-monospace d-inline-flex align-items-center gap-1" title="Rentang Order: ' + row.order_date_range + '"><i class="mdi mdi-calendar-range text-primary fs-13"></i>' + row.order_date_range + '</span>';
+                    }
+                    if (!data) return '<span class="text-muted">-</span>';
+                    const parts = String(data).substring(0, 10).split('-');
+                    if (parts.length !== 3) return data;
+                    return '<span class="text-nowrap text-secondary fs-12 font-monospace d-inline-flex align-items-center gap-1"><i class="mdi mdi-calendar-text-outline text-primary fs-13"></i>' + parts[2] + '/' + parts[1] + '/' + parts[0] + '</span>';
+                } },
                 { "data": 'payment_date', "className": 'align-middle text-center' },
                 { "data": 'customer_name', "className": 'align-middle' },
                 { "data": 'plate', "className": 'align-middle text-center' },

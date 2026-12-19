@@ -790,12 +790,6 @@ class DirectPaymentService
         $claimAmount = max(0, (int) round((float) $claimAmount));
         $claimDescription = $claimDescription !== null && trim((string) $claimDescription) !== '' ? trim((string) $claimDescription) : null;
 
-        $userBank = $this->userBank->where('code', $userBankCode)->first();
-
-        if (! $userBank || (int) $userBank->type !== 2) {
-            throw new \DomainException('Rekening sumber dana perusahaan tidak valid.', 422);
-        }
-
         // Ambil semua order terpilih dengan relasi customer, company, dan cost
         $orders = $this->order->with(['customer.company', 'fleet', 'cost', 'orderPayment'])
             ->whereIn('code', $orderCodes)
@@ -812,6 +806,26 @@ class DirectPaymentService
         });
         if ($nonDoOrders->isNotEmpty()) {
             throw new \DomainException('Nota hanya dapat dibuat untuk order customer non-DO (Pembayaran Langsung).', 422);
+        }
+
+        // Rekening nota kosong -> isi otomatis mengikuti perusahaan
+        // pelanggan (PHL -> bank PHL, WTMS -> bank WTMS, P -> Hendri Wijaya).
+        if (! $userBankCode) {
+            $format = strtoupper(trim((string) ($orders->first()?->customer?->company?->format ?? '')));
+            $accountByFormat = ['PHL' => '0208888351', 'WTMS' => '0209918899', 'WT' => '0209918899', 'P' => '0200414866'];
+            if (isset($accountByFormat[$format])) {
+                $userBankCode = $this->userBank
+                    ->where('type', 2)
+                    ->where('rekening_type', 'internal')
+                    ->where('accountNumber', $accountByFormat[$format])
+                    ->value('code');
+            }
+        }
+
+        $userBank = $this->userBank->where('code', $userBankCode)->first();
+
+        if (! $userBank || (int) $userBank->type !== 2) {
+            throw new \DomainException('Rekening sumber dana perusahaan tidak valid.', 422);
         }
 
         // Validasi 2: satu nota = satu customer
@@ -1271,6 +1285,7 @@ class DirectPaymentService
             'customer_code' => $order->customerCode ?? ($order->customer->code ?? ''),
             'customer_name' => $customerName,
             'company_code' => $order->customer?->companyCode ?? ($order->customer?->company?->code ?? ''),
+            'company_format' => strtoupper(trim((string) ($order->customer?->company?->format ?? ''))),
             'company_name' => $order->customer?->company?->name ?? '',
             'company_codes' => collect([$order->customer?->companyCode ?? ($order->customer?->company?->code ?? '')])->filter()->values(),
             'plate' => $order->plateNumber ?: ($order->fleet?->plateNumber ?? ''),

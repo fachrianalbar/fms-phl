@@ -171,6 +171,23 @@ class InvoicePaymentTransactionController extends Controller
             $request->merge(['invoices' => $invoices]);
         }
 
+        // Rekening penerima kosong -> isi otomatis mengikuti perusahaan
+        // pelanggan (PHL -> bank PHL, WTMS -> bank WTMS, P -> Hendri Wijaya).
+        if (! $request->filled('userBankCode') && $request->filled('customerCode')) {
+            $format = strtoupper(trim((string) (Customer::with('company')->where('code', $request->customerCode)->first()?->company?->format ?? '')));
+            $accountByFormat = ['PHL' => '0208888351', 'WTMS' => '0209918899', 'WT' => '0209918899', 'P' => '0200414866'];
+            if (isset($accountByFormat[$format])) {
+                $bankCode = UserBank::query()
+                    ->where('type', 2)
+                    ->where('rekening_type', 'internal')
+                    ->where('accountNumber', $accountByFormat[$format])
+                    ->value('code');
+                if ($bankCode) {
+                    $request->merge(['userBankCode' => $bankCode]);
+                }
+            }
+        }
+
         $validator = Validator::make($request->all(), [
             'customerCode' => ['required'],
             'paymentDate' => ['required', 'date'],

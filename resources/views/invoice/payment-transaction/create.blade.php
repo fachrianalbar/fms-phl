@@ -318,7 +318,7 @@
                                 <select class="js-example-basic-single form-select" id="customerCode" name="customerCode" required>
                                     <option selected disabled value="">{{ __('general.choose') }} Customer...</option>
                                     @foreach ($customer as $item)
-                                    <option value="{{ $item->code }}" {{ old('customerCode') == $item->code ? 'selected' : '' }}>
+                                    <option value="{{ $item->code }}" data-company-format="{{ strtoupper((string) ($item->company->format ?? '')) }}" {{ old('customerCode') == $item->code ? 'selected' : '' }}>
                                         {{ $item->name }} ({{ $item->code }})
                                     </option>
                                     @endforeach
@@ -379,6 +379,7 @@
                                     </option>
                                     @endforeach
                                 </select>
+                                <div class="form-text text-muted fs-11" id="bank-auto-hint">Rekening terisi otomatis mengikuti perusahaan pelanggan (muatan PHL → bank PHL, WTMS → bank WTMS, Pribadi → bank Hendri Wijaya). Dapat diubah bila pembayaran masuk ke rekening lain.</div>
                             </div>
 
                             <!-- Payment Receipt File -->
@@ -683,6 +684,29 @@
     }
 
     // Load Invoices via AJAX
+    // Rekening penerima otomatis mengikuti perusahaan pelanggan:
+    // muatan PHL -> bank PHL, WTMS -> bank WTMS, Pribadi (P) -> bank Hendri Wijaya.
+    const BANK_ACCOUNT_BY_FORMAT = {
+        'PHL': '0208888351',
+        'WTMS': '0209918899',
+        'WT': '0209918899',
+        'P': '0200414866',
+    };
+
+    function autoSelectReceivingBank() {
+        const format = String($('#customerCode option:selected').data('company-format') || '').toUpperCase().trim();
+        const accountNumber = BANK_ACCOUNT_BY_FORMAT[format];
+        if (!accountNumber) return;
+
+        const option = $('#userBankCode option[data-accno="' + accountNumber + '"]');
+        if (option.length) {
+            $('#userBankCode').val(option.val()).trigger('change');
+            $('#bank-auto-hint').text('Rekening terisi otomatis untuk muatan ' + format + '. Dapat diubah bila pembayaran masuk ke rekening lain.');
+        }
+    }
+
+    $('#customerCode').on('change', autoSelectReceivingBank);
+
     function loadInvoices(customerCode) {
         if (!customerCode) {
             $('#invoice-table-wrapper').hide();

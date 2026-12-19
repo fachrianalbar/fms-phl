@@ -721,6 +721,7 @@
             paidAmount: Math.round(Number(checkbox.attr('data-paid-amount') || 0)),
             remainingAmount: Math.round(Number(checkbox.attr('data-remaining-amount') || 0)),
             pphRate: Number(checkbox.attr('data-pph-rate') || 0),
+            companyFormat: String(checkbox.attr('data-company-format') || ''),
         };
     }
 
@@ -858,7 +859,32 @@
         };
     }
 
-    function loadNotaBankData() {
+    // Rekening nota otomatis mengikuti perusahaan pelanggan:
+    // muatan PHL -> bank PHL, WTMS -> bank WTMS, Pribadi (P) -> bank Hendri Wijaya.
+    const NOTA_BANK_ACCOUNT_BY_FORMAT = {
+        'PHL': '0208888351',
+        'WTMS': '0209918899',
+        'WT': '0209918899',
+        'P': '0200414866',
+    };
+
+    function autoSelectNotaBank() {
+        const formats = [...new Set(Object.values(selectedOrders).map(item => String(item.companyFormat || '').toUpperCase().trim()).filter(Boolean))];
+        if (formats.length !== 1) return;
+
+        const accountNumber = NOTA_BANK_ACCOUNT_BY_FORMAT[formats[0]];
+        if (!accountNumber) return;
+
+        const bankSelect = $('#notaUserBankCode');
+        const option = bankSelect.find('option').filter(function() {
+            return String($(this).text()).includes(accountNumber);
+        }).first();
+        if (option.length) {
+            bankSelect.val(option.val()).trigger('change');
+        }
+    }
+
+    function loadNotaBankData(onLoaded) {
         $.ajax({
             url: "{{ route('api.user-bank.company') }}",
             type: "GET",
@@ -877,6 +903,7 @@
                 }
 
                 bankSelect.trigger('change');
+                if (typeof onLoaded === 'function') onLoaded();
             },
             error: function() {
                 const bankSelect = $('#notaUserBankCode').empty();
@@ -935,7 +962,7 @@
         notaModalState.subtotal = totalSubtotal;
         updateNotaTaxCalculation();
 
-        $('#notaUserBankCode').val('').trigger('change');
+        loadNotaBankData(autoSelectNotaBank);
 
         const container = $('#notaOrderCodesContainer').empty();
         selectedCodes.forEach(function(orderCode) {
@@ -1219,7 +1246,13 @@
                 { "data": 'action', "className": 'text-center align-middle', "orderable": false, "searchable": false },
                 { "data": 'DT_RowIndex', "className": 'text-center align-middle', "orderable": false, "searchable": false },
                 { "data": 'code', "className": 'align-middle' },
-                { "data": 'date', "className": 'align-middle text-center' },
+                { "data": 'date', "className": 'align-middle text-center', "render": function(data, type) {
+                    if (type !== 'display') return data || '';
+                    if (!data) return '<span class="text-muted">-</span>';
+                    const parts = String(data).substring(0, 10).split('-');
+                    if (parts.length !== 3) return data;
+                    return '<span class="text-nowrap text-secondary fs-12 font-monospace">' + parts[2] + '/' + parts[1] + '/' + parts[0] + '</span>';
+                } },
                 { "data": 'customer_name', "className": 'align-middle' },
                 { "data": 'plate', "className": 'align-middle text-center' },
                 { "data": 'driver', "className": 'align-middle' },

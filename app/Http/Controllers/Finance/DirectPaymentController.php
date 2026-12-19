@@ -651,7 +651,7 @@ class DirectPaymentController extends Controller
                     $disabled = $row->payment_status === 'partial' ? ' disabled' : '';
                     $subtotalAmount = (float) $row->cost + (float) $row->additional_cost;
 
-                    return '<div class="form-check d-flex justify-content-center"><input type="checkbox" class="form-check-input row-payment-checkbox"' . $disabled . ' data-order-code="' . e($row->code) . '" data-customer-code="' . e($row->customer_code) . '" data-customer-name="' . e($row->customer_name) . '" data-billing-amount="' . $row->grand_total . '" data-subtotal-amount="' . $subtotalAmount . '" data-shipment="' . e($row->shipment ?? '') . '" data-paid-amount="' . $row->payment . '" data-remaining-amount="' . $row->remaining . '" data-pph-rate="' . (float) ($row->pph_percent ?? $row->customer_pph_percent ?? 0) . '" data-checkbox-type="nota" data-nota-number=""></div>';
+                    return '<div class="form-check d-flex justify-content-center"><input type="checkbox" class="form-check-input row-payment-checkbox"' . $disabled . ' data-order-code="' . e($row->code) . '" data-customer-code="' . e($row->customer_code) . '" data-customer-name="' . e($row->customer_name) . '" data-billing-amount="' . $row->grand_total . '" data-subtotal-amount="' . $subtotalAmount . '" data-shipment="' . e($row->shipment ?? '') . '" data-paid-amount="' . $row->payment . '" data-remaining-amount="' . $row->remaining . '" data-pph-rate="' . (float) ($row->pph_percent ?? $row->customer_pph_percent ?? 0) . '" data-company-format="' . e($row->company_format ?? '') . '" data-checkbox-type="nota" data-nota-number=""></div>';
                 })
                 ->addColumn('action', function ($row) {
                     $buttons = [];
@@ -664,13 +664,6 @@ class DirectPaymentController extends Controller
                     return '<span class="fw-semibold text-primary font-monospace fs-12 d-inline-flex align-items-center gap-1">
                                 <i class="mdi mdi-file-document-outline fs-14"></i>' . e($row->code) . '
                             </span>';
-                })
-                ->editColumn('date', function ($row) {
-                    if (! $row->date) {
-                        return '<span class="text-muted">-</span>';
-                    }
-
-                    return '<span class="text-nowrap text-secondary fs-12 font-monospace">' . Carbon::parse($row->date)->format('d/m/Y') . '</span>';
                 })
                 ->editColumn('customer_name', function ($row) {
                     $customer = $row->customer_name ?: '-';
@@ -824,13 +817,6 @@ class DirectPaymentController extends Controller
                         . '<span class="badge rounded-pill text-bg-secondary fs-11" style="width: fit-content;">' . $row->order_count . ' DO</span>'
                         . '</div>';
                 })
-                ->editColumn('date', function ($row) {
-                    if (! $row->date) {
-                        return '<span class="text-muted">-</span>';
-                    }
-
-                    return '<span class="text-nowrap text-secondary fs-12 font-monospace">' . Carbon::parse($row->date)->format('d/m/Y') . '</span>';
-                })
                 ->editColumn('customer_name', function ($row) {
                     $customer = $row->customer_name ?: '-';
 
@@ -976,22 +962,7 @@ class DirectPaymentController extends Controller
                     return '<span class="text-nowrap text-secondary fs-12 font-monospace">' . Carbon::parse($date)->format('d/m/Y') . '</span>';
                 })
                 ->addColumn('order_date', function ($row) {
-                    if (! empty($row->order_date_range)) {
-                        return '<span class="text-nowrap text-secondary fs-12 font-monospace d-inline-flex align-items-center gap-1" title="Rentang Order: ' . e($row->order_date_range) . '">'
-                            . '<i class="mdi mdi-calendar-range text-primary fs-13"></i>'
-                            . e($row->order_date_range)
-                            . '</span>';
-                    }
-
-                    $date = $row->order_date ?? $row->date;
-                    if (! $date) {
-                        return '<span class="text-muted">-</span>';
-                    }
-
-                    return '<span class="text-nowrap text-secondary fs-12 font-monospace d-inline-flex align-items-center gap-1">
-                                <i class="mdi mdi-calendar-text-outline text-primary fs-13"></i>'
-                                . Carbon::parse($date)->format('d/m/Y') .
-                            '</span>';
+                    return $row->order_date ?? $row->date;
                 })
                 ->addColumn('payment_date', function ($row) {
                     $date = $row->payment_date ?? null;
