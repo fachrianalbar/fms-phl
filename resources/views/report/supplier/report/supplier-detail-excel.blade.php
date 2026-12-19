@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Detail Aging Supplier</title>
+    <title>Detail Pembelian Supplier</title>
 </head>
 
 <body>
@@ -21,18 +21,18 @@
     <table style="width: 100%; border-collapse: collapse; border: 1px solid black;">
         <thead>
             <tr>
-                <th colspan="15" style="font-weight: bold; font-size: 18px; text-align: center; padding: 10px;">
-                    Detail Aging Supplier
+                <th colspan="14" style="font-weight: bold; font-size: 18px; text-align: center; padding: 10px;">
+                    Detail Laporan Pembelian Supplier
                 </th>
             </tr>
             <tr>
-                <th colspan="15" style="text-align: left; padding: 6px; font-size: 12px;">
-                    Supplier: {{ $supplier->name }} | Date: {{ $startLabel }} s/d {{ $endLabel }}
+                <th colspan="14" style="text-align: left; padding: 6px; font-size: 12px;">
+                    Supplier: {{ $supplier->name }} | Periode: {{ $startLabel }} s/d {{ $endLabel }}
                 </th>
             </tr>
             <tr>
-                <th colspan="15" style="text-align: left; padding: 6px; font-size: 12px;">
-                    Total Purchase: {{ number_format($totalPurchase, 0, ',', '.') }} |
+                <th colspan="14" style="text-align: left; padding: 6px; font-size: 12px;">
+                    Total Pembelian: {{ number_format($totalPurchase, 0, ',', '.') }} |
                     Total Item: {{ number_format($totalItem, 0, ',', '.') }} |
                     Total Qty: {{ number_format($totalQty, 1, ',', '.') }} |
                     Tagihan: Rp {{ number_format($totalAmount, 0, ',', '.') }} |
@@ -42,16 +42,15 @@
             </tr>
             <tr>
                 <th style="font-weight: bold; text-align: center;">No</th>
-                <th style="font-weight: bold; text-align: center;">Purchase Code</th>
-                <th style="font-weight: bold; text-align: center;">Date</th>
-                <th style="font-weight: bold; text-align: center;">Effective Due Date</th>
-                <th style="font-weight: bold; text-align: center;">Due Status</th>
-                <th style="font-weight: bold; text-align: center;">Warehouse</th>
-                <th style="font-weight: bold; text-align: center;">Item Code</th>
-                <th style="font-weight: bold; text-align: center;">Item Name</th>
-                <th style="font-weight: bold; text-align: center;">Description</th>
+                <th style="font-weight: bold; text-align: center;">No PO</th>
+                <th style="font-weight: bold; text-align: center;">Tgl Pembelian</th>
+                <th style="font-weight: bold; text-align: center;">Tgl Jatuh Tempo</th>
+                <th style="font-weight: bold; text-align: center;">Status</th>
+                <th style="font-weight: bold; text-align: center;">Kode Item</th>
+                <th style="font-weight: bold; text-align: center;">Nama Item</th>
+                <th style="font-weight: bold; text-align: center;">Deskripsi</th>
                 <th style="font-weight: bold; text-align: center;">Qty</th>
-                <th style="font-weight: bold; text-align: center;">Price</th>
+                <th style="font-weight: bold; text-align: center;">Harga</th>
                 <th style="font-weight: bold; text-align: center;">Subtotal</th>
                 <th style="font-weight: bold; text-align: center;">Tagihan</th>
                 <th style="font-weight: bold; text-align: center;">Terbayar</th>
@@ -78,13 +77,17 @@
                     if ($remaining <= 0) {
                         $dueStatus = 'Lunas';
                     } elseif ($daysToDue < 0) {
-                        $dueStatus = 'Overdue ' . abs($daysToDue) . ' hari';
+                        $dueStatus = 'Lewat jatuh tempo ' . abs($daysToDue) . ' hari';
                     } elseif ($daysToDue === 0) {
                         $dueStatus = 'Jatuh tempo hari ini';
                     } elseif ($daysToDue <= 7) {
                         $dueStatus = 'Jatuh tempo ' . $daysToDue . ' hari';
                     } else {
                         $dueStatus = 'Belum jatuh tempo';
+                    }
+                    $purchaseDateLabel = $purchase->date ? \Carbon\Carbon::parse($purchase->date)->format('d-m-Y') : '-';
+                    if ($purchase->time) {
+                        $purchaseDateLabel .= ' ' . \Carbon\Carbon::parse($purchase->time)->format('H:i');
                     }
                 @endphp
 
@@ -98,56 +101,51 @@
                             $detailTotalAmount += $subtotal;
                         @endphp
                         <tr style="{{ $rowStyle }}">
-                            <td style="text-align: center;">{{ $no++ }}</td>
-                            <td style="text-align: center;">{{ $purchase->code }}</td>
-                            <td style="text-align: center;">
-                                {{ $purchase->date ? \Carbon\Carbon::parse($purchase->date)->format('d-m-Y') : '-' }}
-                                {{ $purchase->time ? \Carbon\Carbon::parse($purchase->time)->format('H:i') : '' }}
-                            </td>
-                            <td style="text-align: center;">{{ $dueLabel }}</td>
-                            <td style="text-align: center; font-weight: bold;">{{ $dueStatus }}</td>
-                            <td style="text-align: left;">{{ $purchase->warehouse?->name ?? '-' }}</td>
+                            <td style="text-align: center;">{{ $loop->first ? $no++ : '' }}</td>
+                            <td style="text-align: center;">{{ $loop->first ? $purchase->code : '' }}</td>
+                            <td style="text-align: center;">{{ $loop->first ? $purchaseDateLabel : '' }}</td>
+                            <td style="text-align: center;">{{ $loop->first ? $dueLabel : '' }}</td>
+                            <td style="text-align: center; font-weight: bold;">{{ $loop->first ? $dueStatus : '' }}</td>
                             <td style="text-align: center;">{{ $detail->itemCode }}</td>
                             <td style="text-align: left;">{{ $detail->item?->name ?? '-' }}</td>
                             <td style="text-align: left;">{{ $detail->description ?? '-' }}</td>
-                            <td style="text-align: center;">{{ number_format($qty, 1, ',', '.') }}</td>
-                            <td style="text-align: right;">Rp {{ number_format($price, 0, ',', '.') }}</td>
-                            <td style="text-align: right;">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
-                            <td style="text-align: right;">{{ $loop->first ? 'Rp ' . number_format((float) $purchase->billingAmount, 0, ',', '.') : '' }}</td>
-                            <td style="text-align: right;">{{ $loop->first ? 'Rp ' . number_format((float) $purchase->paidAmountValue, 0, ',', '.') : '' }}</td>
-                            <td style="text-align: right; font-weight: bold;">{{ $loop->first ? 'Rp ' . number_format($remaining, 0, ',', '.') : '' }}</td>
+                            <td style="text-align: center; mso-number-format: '#,##0.0';">{{ $qty }}</td>
+                            <td style="text-align: right; mso-number-format: '#,##0';">{{ $price }}</td>
+                            <td style="text-align: right; mso-number-format: '#,##0';">{{ $subtotal }}</td>
+                            <td style="text-align: right; mso-number-format: '#,##0';">{{ $loop->first ? (float) $purchase->billingAmount : '' }}</td>
+                            <td style="text-align: right; mso-number-format: '#,##0';">{{ $loop->first ? (float) $purchase->paidAmountValue : '' }}</td>
+                            <td style="text-align: right; font-weight: bold; mso-number-format: '#,##0';">{{ $loop->first ? $remaining : '' }}</td>
                         </tr>
                     @endforeach
                 @else
                     <tr style="{{ $rowStyle }}">
                         <td style="text-align: center;">{{ $no++ }}</td>
                         <td style="text-align: center;">{{ $purchase->code }}</td>
-                        <td style="text-align: center;">{{ $purchase->date ? \Carbon\Carbon::parse($purchase->date)->format('d-m-Y') : '-' }}</td>
+                        <td style="text-align: center;">{{ $purchaseDateLabel }}</td>
                         <td style="text-align: center;">{{ $dueLabel }}</td>
                         <td style="text-align: center; font-weight: bold;">{{ $dueStatus }}</td>
-                        <td style="text-align: left;">{{ $purchase->warehouse?->name ?? '-' }}</td>
                         <td style="text-align: center;">-</td>
                         <td style="text-align: left;">-</td>
                         <td style="text-align: left;">-</td>
-                        <td style="text-align: center;">0,0</td>
-                        <td style="text-align: right;">Rp 0</td>
-                        <td style="text-align: right;">Rp 0</td>
-                        <td style="text-align: right;">Rp {{ number_format((float) $purchase->billingAmount, 0, ',', '.') }}</td>
-                        <td style="text-align: right;">Rp {{ number_format((float) $purchase->paidAmountValue, 0, ',', '.') }}</td>
-                        <td style="text-align: right; font-weight: bold;">Rp {{ number_format($remaining, 0, ',', '.') }}</td>
+                        <td style="text-align: center; mso-number-format: '#,##0.0';">0</td>
+                        <td style="text-align: right; mso-number-format: '#,##0';">0</td>
+                        <td style="text-align: right; mso-number-format: '#,##0';">0</td>
+                        <td style="text-align: right; mso-number-format: '#,##0';">{{ (float) $purchase->billingAmount }}</td>
+                        <td style="text-align: right; mso-number-format: '#,##0';">{{ (float) $purchase->paidAmountValue }}</td>
+                        <td style="text-align: right; font-weight: bold; mso-number-format: '#,##0';">{{ $remaining }}</td>
                     </tr>
                 @endif
             @empty
-                <tr><td colspan="15" style="text-align: center;">No data found</td></tr>
+                <tr><td colspan="14" style="text-align: center;">Tidak ada data</td></tr>
             @endforelse
             <tr style="font-weight: bold; background-color: #d9eaf7;">
-                <td colspan="9" style="text-align: right;">TOTAL</td>
-                <td style="text-align: center;">{{ number_format($detailTotalQty, 1, ',', '.') }}</td>
+                <td colspan="8" style="text-align: right;">TOTAL</td>
+                <td style="text-align: center; mso-number-format: '#,##0.0';">{{ $detailTotalQty }}</td>
                 <td></td>
-                <td style="text-align: right;">Rp {{ number_format($detailTotalAmount, 0, ',', '.') }}</td>
-                <td style="text-align: right;">Rp {{ number_format($totalAmount, 0, ',', '.') }}</td>
-                <td style="text-align: right;">Rp {{ number_format($totalPaid, 0, ',', '.') }}</td>
-                <td style="text-align: right;">Rp {{ number_format($totalRemaining, 0, ',', '.') }}</td>
+                <td style="text-align: right; mso-number-format: '#,##0';">{{ $detailTotalAmount }}</td>
+                <td style="text-align: right; mso-number-format: '#,##0';">{{ (float) $totalAmount }}</td>
+                <td style="text-align: right; mso-number-format: '#,##0';">{{ (float) $totalPaid }}</td>
+                <td style="text-align: right; mso-number-format: '#,##0';">{{ (float) $totalRemaining }}</td>
             </tr>
         </tbody>
     </table>

@@ -77,7 +77,6 @@ class MenuSeeder extends Seeder
         ['code' => 'DIRECT_PURCHASE', 'name' => 'Direct Purchase', 'nama' => 'Pembelian Langsung', 'parentCode' => 'SUPPLIER_GROUP', 'url' => 'purchasing/direct-purchase', 'sort' => 3],
         ['code' => 'PURCHASE_PAYMENT', 'name' => 'Purchase Payment', 'nama' => 'Hutang Belum Lunas', 'parentCode' => 'SUPPLIER_GROUP', 'url' => 'purchasing/purchase-payment', 'sort' => 4],
         ['code' => 'PURCHASE_PAID', 'name' => 'Supplier Paid', 'nama' => 'Hutang Lunas', 'parentCode' => 'SUPPLIER_GROUP', 'url' => 'purchasing/purchase-paid', 'sort' => 5],
-        ['code' => 'SUPPLIER_PURCHASE', 'name' => 'Supplier Purchase Report', 'nama' => 'Laporan Supplier', 'parentCode' => 'SUPPLIER_GROUP', 'url' => 'report/supplier', 'sort' => 6],
 
         // ── INVENTORY ─────────────────────────────────────────────────────
         ['code' => 'ITEM', 'name' => 'Item', 'nama' => 'Barang', 'parentCode' => 'INVENTORY', 'url' => 'inventory/items', 'sort' => 1],
@@ -137,6 +136,7 @@ class MenuSeeder extends Seeder
         ['code' => 'SUPPLIER_PAYMENT_REPORT', 'name' => 'Supplier Payment Report', 'nama' => 'Laporan Pembayaran Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier-payment', 'sort' => 14],
         ['code' => 'REPORT_FACTORY_TAX', 'name' => 'Factory Tax Report', 'nama' => 'Laporan Pajak Pabrik', 'parentCode' => 'REPORT', 'url' => 'report/factory-tax-report', 'sort' => 15],
         ['code' => 'REPORT_VENDOR_TAX', 'name' => 'Vendor Tax Report', 'nama' => 'Laporan Pajak Vendor', 'parentCode' => 'REPORT', 'url' => 'report/vendor-tax-report', 'sort' => 16],
+        ['code' => 'SUPPLIER_PURCHASE', 'name' => 'Supplier Purchase Report', 'nama' => 'Laporan Pembelian Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier', 'sort' => 17],
 
         // ── ADMINISTRATOR ─────────────────────────────────────────────────
         ['code' => 'USER', 'name' => 'User', 'nama' => 'Pengguna', 'parentCode' => 'ADMINISTRATOR', 'url' => 'administrator/user', 'sort' => 1],

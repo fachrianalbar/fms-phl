@@ -70,7 +70,7 @@
                 <a href="{{ route('report.supplier.index') }}"
                     class="btn btn-outline-info btn-sm rounded-pill px-3 shadow-sm" data-bs-toggle="tooltip"
                     title="Laporan Pembelian Per Supplier">
-                    <i class="mdi mdi-file-chart-outline me-1"></i> Laporan Supplier
+                    <i class="mdi mdi-file-chart-outline me-1"></i> Laporan Pembelian Supplier
                 </a>
                 <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm"
                     id="btn-refresh-table" title="Muat Ulang Data Tabel">

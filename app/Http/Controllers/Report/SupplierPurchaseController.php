@@ -24,7 +24,7 @@ class SupplierPurchaseController extends Controller
 
     public function __construct()
     {
-        $this->title = 'Laporan Supplier';
+        $this->title = 'Laporan Pembelian Supplier';
         $this->view = 'report.supplier.';
     }
 
@@ -121,7 +121,7 @@ class SupplierPurchaseController extends Controller
 
         return view($this->view . 'show')
             ->with('view', $this->view)
-            ->with('title', 'Detail Laporan Supplier')
+            ->with('title', 'Detail Laporan Pembelian Supplier')
             ->with('supplier', $supplier)
             ->with('totalPurchase', $summary['totalPurchase'])
             ->with('totalItem', $summary['totalItem'])
@@ -163,7 +163,8 @@ class SupplierPurchaseController extends Controller
                         . '<i class="mdi mdi-eye-outline fs-14 text-primary"></i>'
                         . '</button>';
                 })
-                ->addColumn('purchaseDate', fn ($row) => $this->formatPurchaseDate($row->date, $row->time))
+                ->addColumn('purchaseDate', fn ($row) => $row->date ? Carbon::parse($row->date)->format('Y-m-d') : null)
+                ->orderColumn('purchaseDate', 'purchase.date $1, purchase.time $1')
                 ->editColumn('dueDate', function ($row) {
                     $label = Carbon::parse($row->effectiveDueDate)->format('d-m-Y');
 
@@ -174,7 +175,6 @@ class SupplierPurchaseController extends Controller
                     return $label;
                 })
                 ->addColumn('dueStatus', fn ($row) => $this->dueStatusBadge($row))
-                ->editColumn('warehouseName', fn ($row) => e($row->warehouseName ?: '-'))
                 ->editColumn('totalItem', fn ($row) => number_format((float) $row->totalItem, 0, ',', '.'))
                 ->editColumn('billingAmount', fn ($row) => $this->formatCurrency($row->billingAmount))
                 ->editColumn('paidAmountValue', fn ($row) => $this->formatCurrency($row->paidAmountValue))
@@ -428,9 +428,7 @@ class SupplierPurchaseController extends Controller
             })
             ->leftJoinSub($detailTotals, 'detail_totals', 'detail_totals.purchaseCode', '=', 'purchase.code')
             ->where('purchase.supplierCode', $supplierCode)
-            ->whereNull('purchase.deleted_at')
-            ->orderByDesc('purchase.date')
-            ->orderByDesc('purchase.time');
+            ->whereNull('purchase.deleted_at');
 
         if ($request->filled('purchaseCode')) {
             $query->where('purchase.code', 'like', '%' . $request->purchaseCode . '%');

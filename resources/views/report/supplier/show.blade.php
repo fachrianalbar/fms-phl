@@ -153,7 +153,6 @@
                                 <th>Tanggal PO</th>
                                 <th>Jatuh Tempo</th>
                                 <th>Status</th>
-                                <th>Gudang</th>
                                 <th>Item</th>
                                 <th>Tagihan</th>
                                 <th>Terbayar</th>
@@ -182,7 +181,6 @@
                         <div class="col-6 col-md-3"><small class="text-muted d-block">Tanggal PO</small><strong id="detail-purchase-date">-</strong></div>
                         <div class="col-6 col-md-3"><small class="text-muted d-block">Jatuh Tempo</small><strong id="detail-purchase-due">-</strong></div>
                         <div class="col-6 col-md-3"><small class="text-muted d-block">Supplier</small><strong id="detail-purchase-supplier">-</strong></div>
-                        <div class="col-6 col-md-3"><small class="text-muted d-block">Gudang</small><strong id="detail-purchase-warehouse">-</strong></div>
                     </div>
                     <div class="row g-3 mb-4">
                         <div class="col-12 col-md-4"><div class="p-3 bg-light rounded-3"><small class="text-muted d-block">Tagihan</small><strong id="detail-billing">Rp 0</strong></div></div>
@@ -224,20 +222,24 @@
                     { data: 'action' },
                     { data: 'DT_RowIndex' },
                     { data: 'code' },
-                    { data: 'purchaseDate' },
+                    { data: 'purchaseDate', render: function(data, type) {
+                        if (type !== 'display') return data || '';
+                        if (!data) return '-';
+                        const parts = String(data).substring(0, 10).split('-');
+                        return parts.length === 3 ? parts[2] + '-' + parts[1] + '-' + parts[0] : data;
+                    } },
                     { data: 'dueDate' },
                     { data: 'dueStatus' },
-                    { data: 'warehouseName' },
                     { data: 'totalItem' },
                     { data: 'billingAmount' },
                     { data: 'paidAmountValue' },
                     { data: 'remainingAmount' }
                 ],
                 columnDefs: [
-                    { searchable: false, targets: [0, 1, 4, 5, 7, 8, 9, 10] },
+                    { searchable: false, targets: [0, 1, 4, 5, 6, 7, 8, 9] },
                     { orderable: false, targets: [0, 1, 5] }
                 ],
-                order: [[3, 'desc']],
+                order: [[3, 'asc']],
                 language: { emptyTable: 'Belum ada pembelian supplier pada periode ini.' }
             });
         });
@@ -257,7 +259,6 @@
                     : (response.dueDateSource === 'today' ? ' (fallback hari ini)' : '');
                 $('#detail-purchase-due').text((response.dueDate || '-') + dueDateNote);
                 $('#detail-purchase-supplier').text(response.supplierName || '-');
-                $('#detail-purchase-warehouse').text(response.warehouse || '-');
                 $('#detail-billing').text(rupiah(response.billingAmount));
                 $('#detail-paid').text(rupiah(response.paidAmount));
                 $('#detail-remaining').text(rupiah(response.remainingAmount));

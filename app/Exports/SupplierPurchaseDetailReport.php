@@ -122,8 +122,8 @@ class SupplierPurchaseDetailReport implements FromView, ShouldAutoSize
             ])
             ->where('purchase.supplierCode', $supplierCode)
             ->whereNull('purchase.deleted_at')
-            ->orderByDesc('purchase.date')
-            ->orderByDesc('purchase.time');
+            ->orderBy('purchase.date')
+            ->orderBy('purchase.time');
 
         if ($purchaseCode) {
             $query->where('purchase.code', 'like', '%' . $purchaseCode . '%');

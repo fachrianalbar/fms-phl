@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Supplier Aging Hutang</title>
+    <title>Laporan Pembelian Supplier</title>
 </head>
 
 <body>
@@ -41,25 +41,25 @@
             </tr>
             <tr>
                 <th colspan="16" style="text-align: left; padding: 6px; font-size: 12px;">
-                    Supplier: {{ $supplierName ?? 'All' }} | Date: {{ $startLabel }} s/d {{ $endLabel }}
+                    Supplier: {{ $supplierName ?? 'Semua' }} | Periode: {{ $startLabel }} s/d {{ $endLabel }}
                 </th>
             </tr>
             <tr>
                 <th style="font-weight: bold; text-align: center;">No</th>
                 <th style="font-weight: bold; text-align: center;">Supplier</th>
-                <th style="font-weight: bold; text-align: center;">Total Purchase</th>
+                <th style="font-weight: bold; text-align: center;">Total Pembelian</th>
                 <th style="font-weight: bold; text-align: center;">Total Item</th>
                 <th style="font-weight: bold; text-align: center;">Total Qty</th>
                 <th style="font-weight: bold; text-align: center;">Total Tagihan</th>
                 <th style="font-weight: bold; text-align: center;">Total Terbayar</th>
                 <th style="font-weight: bold; text-align: center;">Sisa Hutang</th>
                 <th style="font-weight: bold; text-align: center;">JT &lt;=7 Hari</th>
-                <th style="font-weight: bold; text-align: center;">Overdue</th>
-                <th style="font-weight: bold; text-align: center;">Belum JT</th>
-                <th style="font-weight: bold; text-align: center;">0-30</th>
-                <th style="font-weight: bold; text-align: center;">31-60</th>
-                <th style="font-weight: bold; text-align: center;">61-90</th>
-                <th style="font-weight: bold; text-align: center;">&gt;90</th>
+                <th style="font-weight: bold; text-align: center;">Lewat Jatuh Tempo</th>
+                <th style="font-weight: bold; text-align: center;">Belum Jatuh Tempo</th>
+                <th style="font-weight: bold; text-align: center;">0-30 Hari</th>
+                <th style="font-weight: bold; text-align: center;">31-60 Hari</th>
+                <th style="font-weight: bold; text-align: center;">61-90 Hari</th>
+                <th style="font-weight: bold; text-align: center;">&gt;90 Hari</th>
                 <th style="font-weight: bold; text-align: center;">Belum Lunas</th>
             </tr>
         </thead>
