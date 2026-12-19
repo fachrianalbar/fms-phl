@@ -411,6 +411,42 @@ class CompleteReportsTest extends TestCase
         $this->assertSame(45, (int) $customer->fresh()->dueDateDuration);
     }
 
+    public function test_orphan_invoice_customer_code_syncs_to_order_customer(): void
+    {
+        $customer = Customer::query()->firstOrFail();
+        $order = Order::query()->firstOrFail();
+        $order->forceFill(['customerCode' => $customer->code])->save();
+
+        $invoice = Invoice::create([
+            'code' => 'INV-ORPHAN-'.uniqid(),
+            'invoiceNumber' => 'INV/TEST/ORPHAN/'.uniqid(),
+            'customerCode' => 'KODELAMA01',
+            'invoiceDate' => '2026-11-07',
+            'overdueDate' => '2026-11-09',
+            'status' => Invoice::STATUS_CREATE,
+            'invoiceAmount' => 1000000,
+            'routeAmount' => 1000000,
+        ]);
+        InvoiceDetail::create([
+            'code' => 'INVD-ORPHAN-'.uniqid(),
+            'invoiceCode' => $invoice->code,
+            'orderCode' => $order->code,
+            'amount' => 1000000,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_19_093500_sync_orphan_invoice_customer_codes.php');
+        $migration->up();
+
+        $this->assertSame($customer->code, $invoice->fresh()->customerCode);
+
+        $rows = \App\Exports\ReceivableAgingReport::customerRows(null, null);
+        $this->assertFalse($rows->contains(fn ($row) => $row->customerCode === 'KODELAMA01'));
+        $names = $rows->map(fn ($row) => mb_strtolower((string) $row->customerName))->all();
+        $sorted = $names;
+        sort($sorted);
+        $this->assertSame($sorted, $names);
+    }
+
     public function test_customer_duration_update_recomputes_unpaid_invoice_due_dates(): void
     {
         $customer = Customer::query()->first();

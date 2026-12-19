@@ -403,7 +403,13 @@
                 columnDefs: [
                     { searchable: false, targets: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10] }
                 ],
-                order: [[9, 'desc']],
+                order: [[3, 'asc']],
+                drawCallback: function() {
+                    const api = this.api();
+                    api.column(1, { page: 'current' }).nodes().each(function(cell, i) {
+                        cell.textContent = api.page.info().start + i + 1;
+                    });
+                },
                 rowCallback: function(row, data) {
                     if (data.remainingAmount > 0 && data.daysToDue < 0) {
                         $(row).addClass('table-danger-subtle');

@@ -477,7 +477,13 @@
                     { searchable: false, targets: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] },
                     { orderable: false, targets: [0, 1] }
                 ],
-                order: [[6, 'desc']],
+                order: [[2, 'asc']],
+                drawCallback: function() {
+                    const api = this.api();
+                    api.column(1, { page: 'current' }).nodes().each(function(cell, i) {
+                        cell.textContent = api.page.info().start + i + 1;
+                    });
+                },
                 language: {
                     search: 'Cari:',
                     lengthMenu: 'Tampilkan _MENU_ data',
