@@ -160,16 +160,10 @@ class OrderService
         $previousRouteCode = $data->routeCode;
         $this->logActivity($title, $this->getById($id), 'Before Update');
 
-        $shipmentNumber = $this->uniqueCode->resolve(
-            model: Order::class,
-            field: 'shipmentNumber',
-            requestedCode: $request->input('shipmentNumber'),
-            normalize: fn ($value) => mb_strtoupper(trim($value)),
-            ignoreId: $data->id,
-        );
+        $shipmentNumber = $this->resolveShipmentNumber($request->input('shipmentNumber'), $data->id);
 
         // Prepare update data and sanitize numeric fields (pass existing order to preserve snapshots if unchanged)
-        $updateData = array_merge(['shipmentNumber' => $shipmentNumber->resolvedCode], $this->buildOrderData($request, $data));
+        $updateData = array_merge(['shipmentNumber' => $shipmentNumber], $this->buildOrderData($request, $data));
 
         // Compute route's expected amount based on selected route and qty
         $selectedRoute = $this->route->where('code', $request->routeData)->first();
@@ -841,6 +835,43 @@ class OrderService
         }
 
         return $data;
+    }
+
+    /**
+     * Selesaikan nomor pengiriman yang diminta: bila sudah dipakai order lain
+     * (termasuk yang terhapus — unique index database tetap melihatnya),
+     * naikkan segmen urutan 5 digit sampai bebas. Format di luar pola
+     * {format}/{customer}/{urutan}/{tahun} diserahkan ke UniqueCodeService.
+     */
+    public function resolveShipmentNumber(?string $requested, ?string $ignoreId = null): string
+    {
+        $candidate = mb_strtoupper(trim((string) $requested));
+
+        if (! preg_match('#^(.*)/(\d{5})/(\d{4})$#', $candidate, $matches)) {
+            return $this->uniqueCode->resolve(
+                model: Order::class,
+                field: 'shipmentNumber',
+                requestedCode: $candidate !== '' ? $candidate : null,
+                normalize: fn ($value) => mb_strtoupper(trim($value)),
+                ignoreId: $ignoreId,
+            )->resolvedCode;
+        }
+
+        $prefix = $matches[1];
+        $sequence = (int) $matches[2];
+        $year = $matches[3];
+
+        do {
+            $candidate = $prefix.'/'.str_pad((string) $sequence, 5, '0', STR_PAD_LEFT).'/'.$year;
+            $exists = $this->service
+                ->withTrashed()
+                ->where('shipmentNumber', $candidate)
+                ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+                ->exists();
+            $sequence++;
+        } while ($exists);
+
+        return $candidate;
     }
 
     public function shipmentFormat($id)

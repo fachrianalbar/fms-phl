@@ -70,14 +70,9 @@ class ShipmentNumberDuplicateTest extends TestCase
         ]);
         $deleted->delete();
 
-        $resolved = app(\App\Services\UniqueCodeService::class)->resolve(
-            model: Order::class,
-            field: 'shipmentNumber',
-            requestedCode: "{$format}/{$customer->code}/00997/{$year}",
-            normalize: fn ($value) => mb_strtoupper(trim($value)),
-        );
+        $resolved = app(OrderService::class)->resolveShipmentNumber("{$format}/{$customer->code}/00997/{$year}");
 
-        $this->assertNotSame("{$format}/{$customer->code}/00997/{$year}", $resolved->resolvedCode);
+        $this->assertSame("{$format}/{$customer->code}/00998/{$year}", $resolved, 'Segmen urutan yang naik, bukan tahunnya.');
 
         $deleted->forceDelete();
     }
