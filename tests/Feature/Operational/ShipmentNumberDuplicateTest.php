@@ -72,7 +72,7 @@ class ShipmentNumberDuplicateTest extends TestCase
 
         $resolved = app(OrderService::class)->resolveShipmentNumber("{$format}/{$customer->code}/00997/{$year}");
 
-        $this->assertSame("{$format}/{$customer->code}/00998/{$year}", $resolved, 'Segmen urutan yang naik, bukan tahunnya.');
+        $this->assertSame(mb_strtoupper("{$format}/{$customer->code}/00998/{$year}"), $resolved, 'Segmen urutan yang naik, bukan tahunnya.');
 
         $deleted->forceDelete();
     }
