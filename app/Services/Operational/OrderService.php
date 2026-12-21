@@ -847,8 +847,11 @@ class OrderService
     {
         $customer = $this->customer->where('id', $id)->with(['company'])->first();
 
-        // Ambil shipment terakhir untuk tahun berjalan
+        // Ambil shipment terakhir untuk tahun berjalan. Order terhapus
+        // (soft-delete) ikut dihitung: unique index shipmentNumber di
+        // database tetap melihatnya, jadi nomornya tidak boleh dipakai ulang.
         $lastShipment = $this->service
+            ->withTrashed()
             ->where('customerCode', $customer->code)
             ->whereYear('created_at', now()->year)
             ->orderByDesc('created_at')
@@ -868,7 +871,7 @@ class OrderService
 
             $shipmentNumber = $customer->company->format . '/' . $customer->code . '/' . $increment . '/' . now()->year;
 
-            $checkShipment = $this->service->where('shipmentNumber', $shipmentNumber)->first();
+            $checkShipment = $this->service->withTrashed()->where('shipmentNumber', $shipmentNumber)->first();
         } while ($checkShipment); // jika sudah ada, ulangi lagi
 
         return $shipmentNumber;

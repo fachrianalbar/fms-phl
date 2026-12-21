@@ -16,6 +16,7 @@ use App\Services\Finance\DirectPaymentService;
 use App\Services\Finance\VendorPaymentService;
 use App\Services\Operational\OrderCommissionService;
 use App\Services\Operational\OrderDriverSalaryService;
+use App\Services\UniqueCodeService;
 use App\Traits\LogActivity;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class NotReturnDoService
 
     protected $fleet;
 
-    public function __construct(Order $notReturnDo, OrderCost $orderCost, Route $route, Fleet $fleet, private VendorPaymentService $vendorPayment, private DirectPaymentService $directPayment)
+    public function __construct(Order $notReturnDo, OrderCost $orderCost, Route $route, Fleet $fleet, private VendorPaymentService $vendorPayment, private DirectPaymentService $directPayment, private UniqueCodeService $uniqueCode)
     {
         $this->service = $notReturnDo;
         $this->orderCost = $orderCost;
@@ -234,9 +235,18 @@ class NotReturnDoService
             $updateData['returnDate'] = $request->returnDate;
         }
 
-        // Handle shipmentNumber if provided
+        // Handle shipmentNumber if provided. Selesaikan lewat UniqueCodeService
+        // agar nomor yang sudah dipakai order lain (termasuk yang terhapus)
+        // otomatis digeser ke nomor bebas berikutnya, bukan error duplikat.
         if ($request->filled('shipmentNumber')) {
-            $updateData['shipmentNumber'] = mb_strtoupper(trim($request->shipmentNumber));
+            $resolvedShipment = $this->uniqueCode->resolve(
+                model: Order::class,
+                field: 'shipmentNumber',
+                requestedCode: $request->input('shipmentNumber'),
+                normalize: fn ($value) => mb_strtoupper(trim($value)),
+                ignoreId: $order->id,
+            );
+            $updateData['shipmentNumber'] = $resolvedShipment->resolvedCode;
         }
 
         // Perform update
