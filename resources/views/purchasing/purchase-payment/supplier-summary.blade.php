@@ -87,7 +87,7 @@
                         <div>
                             <div class="stat-label">Total Hutang</div>
                             <div class="stat-value text-primary">
-                                <span class="fs-16">Rp</span> {{ number_format($stats['totalBilling'] ?? 0, 0, ',', '.') }}
+                                <span class="fs-16">Rp</span> <span data-stat="totalBilling">{{ number_format($stats['totalBilling'] ?? 0, 0, ',', '.') }}</span>
                             </div>
                         </div>
                         <div class="stat-icon-wrapper bg-primary-subtle text-primary">
@@ -96,7 +96,7 @@
                     </div>
                     <div class="stat-desc text-truncate">
                         <i class="mdi mdi-cart-outline me-1 text-primary"></i>
-                        <strong>{{ number_format($stats['totalCount'] ?? 0) }}</strong> PO belum lunas
+                        <strong><span data-stat="totalCount">{{ number_format($stats['totalCount'] ?? 0) }}</span></strong> PO belum lunas
                     </div>
                 </div>
             </div>
@@ -107,7 +107,7 @@
                         <div>
                             <div class="stat-label">Belum Bayar</div>
                             <div class="stat-value text-danger">
-                                {{ number_format($stats['unpaidCount'] ?? 0) }}
+                                <span data-stat="unpaidCount">{{ number_format($stats['unpaidCount'] ?? 0) }}</span>
                                 <span class="fs-13 text-muted fw-normal">PO</span>
                             </div>
                         </div>
@@ -127,7 +127,7 @@
                         <div>
                             <div class="stat-label">Belum Lunas (DP)</div>
                             <div class="stat-value text-warning">
-                                {{ number_format($stats['partialCount'] ?? 0) }}
+                                <span data-stat="partialCount">{{ number_format($stats['partialCount'] ?? 0) }}</span>
                                 <span class="fs-13 text-muted fw-normal">PO</span>
                             </div>
                         </div>
@@ -148,7 +148,7 @@
                             <div class="stat-label">Total Sisa Hutang</div>
                             <div class="stat-value text-dark">
                                 <span class="fs-16">Rp</span>
-                                {{ number_format($stats['totalRemaining'] ?? 0, 0, ',', '.') }}
+                                <span data-stat="totalRemaining">{{ number_format($stats['totalRemaining'] ?? 0, 0, ',', '.') }}</span>
                             </div>
                         </div>
                         <div class="stat-icon-wrapper bg-danger-subtle text-danger">
@@ -157,7 +157,7 @@
                     </div>
                     <div class="stat-desc text-truncate">
                         <i class="mdi mdi-check-circle-outline me-1 text-success"></i>Terbayar:
-                        <strong>Rp {{ number_format($stats['totalPaid'] ?? 0, 0, ',', '.') }}</strong>
+                        <strong>Rp <span data-stat="totalPaid">{{ number_format($stats['totalPaid'] ?? 0, 0, ',', '.') }}</span></strong>
                     </div>
                 </div>
             </div>
@@ -411,6 +411,18 @@
                 }
             });
 
+            // Teruskan filter aktif (tanggal/status) ke halaman detail supplier,
+            // agar daftar PO mengikuti filter yang sama dengan rekap.
+            function detailUrl(supplierCode) {
+                const filters = getFilters();
+                const params = new URLSearchParams();
+                ['code', 'paymentStatus', 'startDate', 'endDate'].forEach(function (key) {
+                    if (filters[key]) params.set(key, filters[key]);
+                });
+                const query = params.toString() ? '?' + params.toString() : '';
+                return '{{ route("purchasing.purchase-payment.index") }}' + '/supplier/' + encodeURIComponent(supplierCode) + query;
+            }
+
             // Klik baris → buka detail PO supplier
             $(document).on('click', '#dt tbody tr', function (event) {
                 if ($(event.target).closest('a, button, input, select').length) {
@@ -421,7 +433,18 @@
 
                 if (!rowData || !rowData.supplierCode) return;
 
-                window.location.href = '{{ route("purchasing.purchase-payment.index") }}' + '/supplier/' + encodeURIComponent(rowData.supplierCode);
+                window.location.href = detailUrl(rowData.supplierCode);
+            });
+
+            // Tombol Detail → buka detail PO supplier dengan filter yang sama
+            $(document).on('click', '#dt tbody a[href*="/supplier/"]', function (event) {
+                event.preventDefault();
+                const rowData = dt.row($(this).closest('tr')).data();
+                if (rowData && rowData.supplierCode) {
+                    window.location.href = detailUrl(rowData.supplierCode);
+                } else {
+                    window.location.href = this.href;
+                }
             });
 
             function reloadWithFilters() {
@@ -452,6 +475,17 @@
                     setTimeout(function () {
                         icon.removeClass('mdi-spin');
                     }, 400);
+                });
+            });
+
+            // Kartu statistik mengikuti filter aktif.
+            $('#dt').on('xhr.dt', function (e, settings, json) {
+                if (!json || !json.stats) return;
+                document.querySelectorAll('[data-stat]').forEach(function (el) {
+                    const value = json.stats[el.getAttribute('data-stat')];
+                    if (value !== undefined) {
+                        el.textContent = Number(value).toLocaleString('id-ID');
+                    }
                 });
             });
 

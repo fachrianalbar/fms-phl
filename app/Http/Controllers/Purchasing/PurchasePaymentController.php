@@ -85,7 +85,7 @@ class PurchasePaymentController extends Controller
     /**
      * Halaman daftar PO hutang milik satu supplier (level detail dari rekap).
      */
-    public function supplierDetail(string $supplierCode)
+    public function supplierDetail(Request $request, string $supplierCode)
     {
         $supplier = $this->supplierSvc->findAll()
             ->firstWhere('code', $supplierCode);
@@ -96,11 +96,17 @@ class PurchasePaymentController extends Controller
 
         // Sumber dana hanya 3 rekening internal: PT Wijaya, PT Putri Hoki, Hendri Wijaya.
         $userBank = $this->userBankSvc->findCompanyInternal();
-        $stats = $this->service->statsUnpaid($supplierCode);
+        $stats = $this->service->statsUnpaid($supplierCode, $request->only(['code', 'paymentStatus', 'startDate', 'endDate']));
 
         return view($this->view.'index')
             ->with('view', $this->view)
             ->with('supplier', $supplier)
+            ->with('initialFilters', [
+                'code' => (string) $request->query('code', ''),
+                'paymentStatus' => (string) $request->query('paymentStatus', ''),
+                'startDate' => (string) $request->query('startDate', ''),
+                'endDate' => (string) $request->query('endDate', ''),
+            ])
             ->with('userBank', $userBank)
             ->with('stats', $stats)
             ->with('title', 'Hutang '.$supplier->name)
@@ -305,6 +311,7 @@ class PurchasePaymentController extends Controller
                     .'<i class="mdi mdi-file-document-multiple-outline me-1"></i>Detail</a>';
             })
             ->rawColumns(['totalRemainingHtml', 'action'])
+            ->with('stats', $this->service->statsUnpaid($request->input('supplierCode') ?: null, $request->only(['code', 'paymentStatus', 'startDate', 'endDate'])))
             ->toJson();
     }
 
@@ -507,6 +514,7 @@ class PurchasePaymentController extends Controller
             ->toJson();
 
         $payload = $response->getData(true);
+        $payload['stats'] = $this->service->statsUnpaid($request->input('supplierCode') ?: null, $request->only(['code', 'paymentStatus', 'startDate', 'endDate']));
         $breakdowns = $this->service->resolveVehicleBreakdownForPurchases(collect($pagePurchases));
         if (isset($payload['data']) && is_array($payload['data'])) {
             foreach ($payload['data'] as &$item) {

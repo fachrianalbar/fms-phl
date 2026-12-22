@@ -51,6 +51,12 @@ class SupplierPaymentNota extends Model
         return $this->hasMany(SupplierPaymentNotaDetail::class, 'notaCode', 'code');
     }
 
+    public function payments()
+    {
+        return $this->hasMany(SupplierPaymentNotaPayment::class, 'notaCode', 'code')
+            ->orderBy('created_at');
+    }
+
     public function isPending(): bool
     {
         return $this->status === 'pending';

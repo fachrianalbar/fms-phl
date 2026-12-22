@@ -67,6 +67,19 @@ class SupplierPaymentNotaTest extends TestCase
         return app(SupplierPaymentNotaService::class);
     }
 
+    private function payAllGroups(SupplierPaymentNota $nota, ?string $paidDate = null): void
+    {
+        $service = $this->notaService();
+        $payments = [];
+        foreach (array_keys($service->payGroups($nota->fresh())) as $groupKey) {
+            $payments[$groupKey] = [
+                'paidDate' => $paidDate ?? now()->format('Y-m-d'),
+                'userBankCode' => $this->bankCode,
+            ];
+        }
+        $service->pay($nota->fresh(), $payments, 'kasir');
+    }
+
     public function test_nota_locks_purchase_until_paid(): void
     {
         $purchase = $this->makePurchase(150000);
@@ -101,7 +114,7 @@ class SupplierPaymentNotaTest extends TestCase
         $this->assertTrue($locked, 'Pembayaran langsung harus ditolak saat PO masuk nota aktif.');
 
         // Bayar melalui nota.
-        $service->pay($nota->fresh(), now()->format('Y-m-d'), $this->bankCode, 'kasir');
+        $this->payAllGroups($nota);
 
         $nota->refresh();
         $purchase->refresh();
@@ -134,11 +147,50 @@ class SupplierPaymentNotaTest extends TestCase
             ['purchase_code' => $purchase->code, 'amount' => 50000],
         ], null, 'tester');
 
-        $service->pay($nota2->fresh(), now()->format('Y-m-d'), $this->bankCode, 'kasir');
+        $this->payAllGroups($nota2);
 
         $purchase->refresh();
         $this->assertSame('Partial', $purchase->paymentStatus);
         $this->assertSame(50000, (int) $purchase->paidAmount);
+    }
+
+    public function test_pay_records_payment_per_company_group(): void
+    {
+        $purchase = $this->makePurchase(175000);
+        $service = $this->notaService();
+
+        $nota = $service->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 175000],
+        ], null, 'tester');
+
+        $this->payAllGroups($nota, '2026-12-20');
+
+        $nota->refresh();
+        $this->assertSame('paid', $nota->status);
+        $this->assertSame('2026-12-20', $nota->paidDate->format('Y-m-d'));
+        $this->assertDatabaseHas('supplier_payment_nota_payment', [
+            'notaCode' => $nota->code,
+            'amount' => 175000,
+            'batchCode' => $nota->batchCode,
+        ]);
+    }
+
+    public function test_unpaid_purchases_date_filter(): void
+    {
+        $purchase = $this->makePurchase(90000);
+        $service = $this->notaService();
+
+        $today = now()->format('Y-m-d');
+        $inRange = $service->unpaidPurchases($this->supplierCode, $today, $today)
+            ->pluck('code')
+            ->contains($purchase->code);
+        $this->assertTrue($inRange);
+
+        $yesterday = now()->subDay()->format('Y-m-d');
+        $outOfRange = $service->unpaidPurchases($this->supplierCode, $yesterday, $yesterday)
+            ->pluck('code')
+            ->contains($purchase->code);
+        $this->assertFalse($outOfRange);
     }
 
     public function test_create_rejects_other_supplier_purchase(): void

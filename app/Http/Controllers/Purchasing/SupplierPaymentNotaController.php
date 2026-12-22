@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Exports\SupplierPaymentNotaExport;
 use App\Http\Controllers\Controller;
 use App\Models\Inventory\Supplier;
 use App\Models\Purchasing\SupplierPaymentNota;
@@ -11,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
 use Mpdf\Mpdf;
 use Throwable;
 
@@ -30,6 +32,8 @@ class SupplierPaymentNotaController extends Controller
             ->with(['supplier', 'details'])
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->when($request->filled('supplierCode'), fn ($query) => $query->where('supplierCode', $request->supplierCode))
+            ->when($request->filled('startDate'), fn ($query) => $query->whereDate('created_at', '>=', $request->startDate))
+            ->when($request->filled('endDate'), fn ($query) => $query->whereDate('created_at', '<=', $request->endDate))
             ->orderByDesc('created_at')
             ->orderByDesc('code')
             ->get();
@@ -55,9 +59,13 @@ class SupplierPaymentNotaController extends Controller
         ]);
     }
 
-    public function unpaidPurchases(string $supplierCode)
+    public function unpaidPurchases(Request $request, string $supplierCode)
     {
-        $rows = $this->service->unpaidPurchases($supplierCode);
+        $rows = $this->service->unpaidPurchases(
+            $supplierCode,
+            $request->query('startDate') ?: null,
+            $request->query('endDate') ?: null,
+        );
 
         return response()->json([
             'success' => true,
@@ -110,11 +118,16 @@ class SupplierPaymentNotaController extends Controller
     public function show(string $code)
     {
         $nota = SupplierPaymentNota::query()
-            ->with(['supplier', 'details.purchase'])
+            ->with(['supplier', 'details.purchase', 'payments.userBank.bank'])
             ->where('code', $code)
             ->firstOrFail();
 
         $grouped = $this->service->groupedDetail($nota);
+
+        $defaultBanks = [];
+        foreach (array_keys($grouped['blocks']) as $groupKey) {
+            $defaultBanks[$groupKey] = $this->service->defaultBankForGroup($groupKey)?->code;
+        }
 
         return view($this->view.'show', [
             'title' => $this->title.' '.$nota->code,
@@ -122,6 +135,7 @@ class SupplierPaymentNotaController extends Controller
             'nota' => $nota,
             'blocks' => $grouped['blocks'],
             'grandTotal' => $grouped['grandTotal'],
+            'defaultBanks' => $defaultBanks,
             'banks' => UserBank::query()
                 ->where('type', 2)
                 ->where('rekening_type', 'internal')
@@ -134,8 +148,9 @@ class SupplierPaymentNotaController extends Controller
     public function pay(Request $request, string $code)
     {
         $validator = Validator::make($request->all(), [
-            'paidDate' => ['required', 'date'],
-            'userBankCode' => ['required', 'string',
+            'payments' => ['required', 'array', 'min:1'],
+            'payments.*.paidDate' => ['required', 'date'],
+            'payments.*.userBankCode' => ['required', 'string',
                 Rule::exists('user_bank', 'code')
                     ->where('type', 2)
                     ->where('rekening_type', 'internal')
@@ -150,10 +165,10 @@ class SupplierPaymentNotaController extends Controller
         $nota = SupplierPaymentNota::query()->where('code', $code)->firstOrFail();
 
         try {
-            $this->service->pay($nota, $request->paidDate, $request->userBankCode, Auth::user()?->name ?? Auth::id());
+            $this->service->pay($nota, $request->payments, Auth::user()?->name ?? Auth::id());
 
             return redirect()->route($this->view.'show', $nota->code)
-                ->with('success', 'Nota '.$nota->code.' sudah dibayar. Kode pembayaran: '.$nota->batchCode.'.');
+                ->with('success', 'Nota '.$nota->code.' sudah dibayar per perusahaan.');
         } catch (\DomainException $exception) {
             return redirect()->back()->with('fail', $exception->getMessage());
         } catch (Throwable $exception) {
@@ -207,5 +222,20 @@ class SupplierPaymentNotaController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="Nota-Pembayaran-Supplier-'.str_replace('/', '-', $nota->code).'.pdf"',
         ]);
+    }
+
+    public function excel(string $code)
+    {
+        $nota = SupplierPaymentNota::query()
+            ->with(['supplier', 'details.purchase', 'payments.userBank.bank'])
+            ->where('code', $code)
+            ->firstOrFail();
+
+        $grouped = $this->service->groupedDetail($nota);
+
+        return Excel::download(
+            new SupplierPaymentNotaExport($nota, $grouped['blocks'], $grouped['grandTotal']),
+            'Nota-Pembayaran-Supplier-'.str_replace('/', '-', $nota->code).'.xlsx'
+        );
     }
 }

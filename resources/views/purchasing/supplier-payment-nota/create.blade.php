@@ -29,7 +29,15 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-7">
+                        <div class="col-md-2">
+                            <label class="form-label fs-12 fw-semibold">Dari Tanggal PO</label>
+                            <input type="date" id="filterStartDate" class="form-control">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fs-12 fw-semibold">Sampai Tanggal PO</label>
+                            <input type="date" id="filterEndDate" class="form-control">
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label fs-12 fw-semibold">Keterangan (opsional)</label>
                             <input type="text" name="description" class="form-control" maxlength="255" value="{{ old('description') }}" placeholder="Mis. Pengajuan pembayaran minggu ini">
                         </div>
@@ -144,7 +152,13 @@
                 return;
             }
             rowsEl.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Memuat PO...</td></tr>';
-            fetch('{{ url('purchasing/supplier-payment-nota/unpaid') }}/' + encodeURIComponent(supplierCode), {
+            const params = new URLSearchParams();
+            const startDate = document.getElementById('filterStartDate').value;
+            const endDate = document.getElementById('filterEndDate').value;
+            if (startDate) params.set('startDate', startDate);
+            if (endDate) params.set('endDate', endDate);
+            const query = params.toString() ? '?' + params.toString() : '';
+            fetch('{{ url('purchasing/supplier-payment-nota/unpaid') }}/' + encodeURIComponent(supplierCode) + query, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             })
                 .then(function (response) { return response.json(); })
@@ -155,6 +169,8 @@
         }
 
         supplierSelect.addEventListener('change', loadPurchases);
+        document.getElementById('filterStartDate').addEventListener('change', loadPurchases);
+        document.getElementById('filterEndDate').addEventListener('change', loadPurchases);
         checkAll.addEventListener('change', function () {
             document.querySelectorAll('.po-check:not(:disabled)').forEach(function (checkbox) {
                 checkbox.checked = checkAll.checked;

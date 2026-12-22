@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Nota Pembayaran Supplier</title>
+</head>
+<body>
+    <table>
+        <tr><td colspan="5"><strong>Nota Pembayaran Supplier</strong></td></tr>
+        <tr><td>No Nota</td><td colspan="4">{{ $nota->code }}</td></tr>
+        <tr><td>Tanggal Buat</td><td colspan="4">{{ $nota->created_at?->format('d-m-Y') }}</td></tr>
+        <tr><td>Supplier</td><td colspan="4">{{ $nota->supplier?->name ?? $nota->supplierCode }}</td></tr>
+        <tr>
+            <td>Bayar ke</td>
+            <td colspan="4">
+                @if ($nota->supplier?->bank_account_number)
+                    {{ $nota->supplier->bank_name }} {{ $nota->supplier->bank_account_number }} a.n. {{ $nota->supplier->bank_account_name }}
+                @else
+                    -
+                @endif
+            </td>
+        </tr>
+        <tr>
+            <td>Status</td>
+            <td colspan="4">
+                @if ($nota->status === 'pending') Menunggu Pembayaran
+                @elseif ($nota->status === 'paid') Lunas
+                @else Dibatalkan @endif
+            </td>
+        </tr>
+        @if ($nota->description)
+            <tr><td>Keterangan</td><td colspan="4">{{ $nota->description }}</td></tr>
+        @endif
+        <tr><td colspan="5"></td></tr>
+        <tr>
+            <th>Perusahaan</th>
+            <th>No PO</th>
+            <th>Tgl Pembelian</th>
+            <th>Plat Mobil</th>
+            <th>Nominal</th>
+        </tr>
+        @foreach ($blocks as $block)
+            @foreach ($block['rows'] as $row)
+                <tr>
+                    <td>{{ $loop->first ? $block['label'] : '' }}</td>
+                    <td>{{ $row['purchaseCode'] }}</td>
+                    <td>{{ $row['dateLabel'] }}</td>
+                    <td>{{ $row['plate'] }}</td>
+                    <td>{{ $row['amount'] }}</td>
+                </tr>
+            @endforeach
+            <tr>
+                <td colspan="4"><strong>Total {{ $block['label'] }}</strong></td>
+                <td><strong>{{ $block['total'] }}</strong></td>
+            </tr>
+        @endforeach
+        <tr>
+            <td colspan="4"><strong>Grand Total</strong></td>
+            <td><strong>{{ $grandTotal }}</strong></td>
+        </tr>
+        @if ($nota->payments->isNotEmpty())
+            <tr><td colspan="5"></td></tr>
+            <tr><td colspan="5"><strong>Pembayaran per Perusahaan</strong></td></tr>
+            <tr>
+                <th>Perusahaan</th>
+                <th>Tanggal Bayar</th>
+                <th>Sumber Dana</th>
+                <th>Kode Pembayaran</th>
+                <th>Nominal</th>
+            </tr>
+            @foreach ($nota->payments as $payment)
+                <tr>
+                    <td>{{ $payment->groupLabel }}</td>
+                    <td>{{ $payment->paidDate?->format('d-m-Y') }}</td>
+                    <td>{{ $payment->userBank ? (($payment->userBank->bank->name ?? 'Bank') . ' ' . $payment->userBank->accountNumber . ' a.n. ' . $payment->userBank->accountName) : '-' }}</td>
+                    <td>{{ $payment->batchCode }}</td>
+                    <td>{{ $payment->amount }}</td>
+                </tr>
+            @endforeach
+        @endif
+    </table>
+</body>
+</html>

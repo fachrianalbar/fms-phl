@@ -264,7 +264,7 @@ class PurchasePaymentService
             ?->toArray();
     }
 
-    public function statsUnpaid(?string $supplierCode = null): array
+    public function statsUnpaid(?string $supplierCode = null, array $filters = []): array
     {
         // Nilai tagihan = nominal bila terisi, jika tidak dihitung dari detail.
         // Dihitung sebagai satu agregat SQL (derived table) agar tidak memuat
@@ -278,6 +278,10 @@ class PurchasePaymentService
             ->leftJoinSub($detailSums, 'ds', 'ds.purchaseCode', '=', 'purchase.code')
             ->where('purchase.paymentStatus', '!=', 'Paid')
             ->when($supplierCode, fn ($query) => $query->where('purchase.supplierCode', $supplierCode))
+            ->when(! empty($filters['code']), fn ($query) => $query->where('purchase.code', 'like', '%'.$filters['code'].'%'))
+            ->when(in_array($filters['paymentStatus'] ?? '', ['Unpaid', 'Partial'], true), fn ($query) => $query->where('purchase.paymentStatus', $filters['paymentStatus']))
+            ->when(! empty($filters['startDate']), fn ($query) => $query->whereDate('purchase.date', '>=', $filters['startDate']))
+            ->when(! empty($filters['endDate']), fn ($query) => $query->whereDate('purchase.date', '<=', $filters['endDate']))
             ->selectRaw('COUNT(*) as total_count')
             ->selectRaw("SUM(CASE WHEN purchase.paymentStatus = 'Unpaid' THEN 1 ELSE 0 END) as unpaid_count")
             ->selectRaw("SUM(CASE WHEN purchase.paymentStatus = 'Partial' THEN 1 ELSE 0 END) as partial_count")

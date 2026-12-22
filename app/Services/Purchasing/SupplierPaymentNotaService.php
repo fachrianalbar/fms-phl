@@ -2,10 +2,12 @@
 
 namespace App\Services\Purchasing;
 
+use App\Models\Bank\UserBank;
 use App\Models\Inventory\Supplier;
 use App\Models\Purchasing\Purchase;
 use App\Models\Purchasing\SupplierPaymentNota;
 use App\Models\Purchasing\SupplierPaymentNotaDetail;
+use App\Models\Purchasing\SupplierPaymentNotaPayment;
 use App\Services\Report\SupplierPaymentReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -15,7 +17,37 @@ use Illuminate\Support\Str;
 
 class SupplierPaymentNotaService
 {
+    /**
+     * Rekening sumber dana otomatis per perusahaan mobil.
+     * Blok lain (stok/tanpa mobil) mengikuti rekening PHL.
+     */
+    public const GROUP_BANK_ACCOUNT_NUMBERS = [
+        'wijaya' => '0209918899',
+        'pribadi' => '0200414866',
+        'phl' => '0208888351',
+        'lainnya' => '0208888351',
+    ];
+
     public function __construct(private readonly PurchasePaymentService $paymentService) {}
+
+    /**
+     * Rekening sumber dana bawaan untuk satu perusahaan mobil.
+     */
+    public function defaultBankForGroup(string $groupKey): ?UserBank
+    {
+        $accountNumber = self::GROUP_BANK_ACCOUNT_NUMBERS[$groupKey] ?? null;
+        if ($accountNumber === null) {
+            return null;
+        }
+
+        return UserBank::query()
+            ->where('type', 2)
+            ->where('rekening_type', 'internal')
+            ->where('accountNumber', $accountNumber)
+            ->whereNull('deleted_at')
+            ->with('bank')
+            ->first();
+    }
 
     /**
      * PO yang sedang terkunci di nota aktif (pending).
@@ -40,11 +72,13 @@ class SupplierPaymentNotaService
     /**
      * Daftar PO belum lunas milik supplier untuk dipilih saat membuat nota.
      */
-    public function unpaidPurchases(string $supplierCode): Collection
+    public function unpaidPurchases(string $supplierCode, ?string $startDate = null, ?string $endDate = null): Collection
     {
         $purchases = Purchase::query()
             ->with('details')
             ->where('supplierCode', $supplierCode)
+            ->when($startDate, fn ($query) => $query->whereDate('date', '>=', $startDate))
+            ->when($endDate, fn ($query) => $query->whereDate('date', '<=', $endDate))
             ->whereNull('deleted_at')
             ->orderBy('date')
             ->orderBy('time')
@@ -198,45 +232,129 @@ class SupplierPaymentNotaService
     }
 
     /**
-     * Bayar nota: jalankan pembayaran asli (batch) lalu tandai nota lunas.
+     * Alokasi nominal nota per perusahaan mobil dan per PO, untuk pembayaran
+     * terpisah per perusahaan.
+     *
+     * @return array<string, array{label: string, total: int, items: array<string, int>}>
      */
-    public function pay(SupplierPaymentNota $nota, string $paidDate, string $userBankCode, ?string $paidBy): SupplierPaymentNota
+    public function payGroups(SupplierPaymentNota $nota): array
+    {
+        $grouped = $this->groupedDetail($nota);
+
+        $groups = [];
+        foreach ($grouped['blocks'] as $key => $block) {
+            $items = [];
+            foreach ($block['rows'] as $row) {
+                $items[$row['purchaseCode']] = ($items[$row['purchaseCode']] ?? 0) + (int) $row['amount'];
+            }
+            $groups[$key] = [
+                'label' => $block['label'],
+                'total' => (int) $block['total'],
+                'items' => $items,
+            ];
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Bayar nota per perusahaan mobil: setiap perusahaan menjadi batch
+     * pembayaran sendiri dengan tanggal bayar dan rekening sumber dana
+     * masing-masing, lalu nota ditandai lunas.
+     *
+     * @param  array<string, array{paidDate: string, userBankCode: string}>  $groupPayments
+     */
+    public function pay(SupplierPaymentNota $nota, array $groupPayments, ?string $paidBy): SupplierPaymentNota
     {
         if (! $nota->isPending()) {
             throw new \DomainException('Nota ini sudah tidak menunggu pembayaran.', 409);
         }
 
         $nota->loadMissing('details');
+        $groups = $this->payGroups($nota);
 
-        $payments = $nota->details
-            ->sortBy('purchaseCode', SORT_STRING)
-            ->map(fn (SupplierPaymentNotaDetail $detail) => [
-                'purchase_code' => $detail->purchaseCode,
-                'amount' => (int) $detail->amount,
-                'expected_remaining' => (int) $detail->expectedRemaining,
-            ])
-            ->values()
-            ->all();
+        foreach (array_keys($groups) as $key) {
+            if (empty($groupPayments[$key]['paidDate']) || empty($groupPayments[$key]['userBankCode'])) {
+                throw new \DomainException('Tanggal bayar dan sumber dana untuk '.$groups[$key]['label'].' wajib diisi.', 422);
+            }
+        }
 
-        $request = new Request([
-            'requestKey' => (string) Str::uuid(),
-            'payments' => $payments,
-            'date' => $paidDate,
-            'userBankCode' => $userBankCode,
-            'description' => 'Pembayaran nota '.$nota->code,
-            'supplierPaymentNotaCode' => $nota->code,
-        ]);
+        return DB::transaction(function () use ($nota, $groups, $groupPayments, $paidBy) {
+            // Sisa tagihan berjalan per PO: PO yang terbagi ke beberapa
+            // perusahaan dibayar bertahap antar-batch dalam transaksi ini.
+            $remainingByPurchase = [];
+            $purchases = Purchase::query()
+                ->with('details')
+                ->whereIn('code', $nota->details->pluck('purchaseCode')->all())
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('code');
 
-        $result = DB::transaction(fn () => $this->paymentService->storeBatch($request, 'Nota Pembayaran Supplier'));
+            foreach ($nota->details as $detail) {
+                $purchase = $purchases->get($detail->purchaseCode);
+                $billing = $purchase ? $this->paymentService->billingOf($purchase) : 0;
+                $paid = $purchase ? (int) round((float) ($purchase->paidAmount ?? 0)) : 0;
+                $remainingByPurchase[$detail->purchaseCode] = max(0, $billing - $paid);
+            }
 
-        $nota->status = 'paid';
-        $nota->paidDate = $paidDate;
-        $nota->userBankCode = $userBankCode;
-        $nota->batchCode = $result['batch_code'];
-        $nota->paidBy = $paidBy;
-        $nota->save();
+            $batchCodes = [];
+            $paidDates = [];
 
-        return $nota;
+            foreach ($groups as $key => $group) {
+                $payments = [];
+                foreach ($group['items'] as $purchaseCode => $amount) {
+                    if ($amount < 1) {
+                        continue;
+                    }
+                    $payments[] = [
+                        'purchase_code' => $purchaseCode,
+                        'amount' => $amount,
+                        'expected_remaining' => $remainingByPurchase[$purchaseCode] ?? 0,
+                    ];
+                    $remainingByPurchase[$purchaseCode] -= $amount;
+                }
+
+                if ($payments === []) {
+                    continue;
+                }
+
+                $paidDate = $groupPayments[$key]['paidDate'];
+                $userBankCode = $groupPayments[$key]['userBankCode'];
+
+                $request = new Request([
+                    'requestKey' => (string) Str::uuid(),
+                    'payments' => $payments,
+                    'date' => $paidDate,
+                    'userBankCode' => $userBankCode,
+                    'description' => 'Pembayaran nota '.$nota->code.' ('.$group['label'].')',
+                    'supplierPaymentNotaCode' => $nota->code,
+                ]);
+
+                $result = $this->paymentService->storeBatch($request, 'Nota Pembayaran Supplier');
+
+                SupplierPaymentNotaPayment::create([
+                    'notaCode' => $nota->code,
+                    'groupKey' => $key,
+                    'groupLabel' => $group['label'],
+                    'amount' => $group['total'],
+                    'paidDate' => $paidDate,
+                    'userBankCode' => $userBankCode,
+                    'batchCode' => $result['batch_code'],
+                ]);
+
+                $batchCodes[] = $result['batch_code'];
+                $paidDates[] = $paidDate;
+            }
+
+            $nota->status = 'paid';
+            $nota->paidDate = $paidDates === [] ? null : max($paidDates);
+            $nota->userBankCode = $groupPayments[array_key_first($groups)]['userBankCode'] ?? null;
+            $nota->batchCode = $batchCodes[0] ?? null;
+            $nota->paidBy = $paidBy;
+            $nota->save();
+
+            return $nota->fresh(['details', 'payments']);
+        });
     }
 
     /**

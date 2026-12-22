@@ -56,6 +56,7 @@ Route::prefix('purchasing')->name('purchasing.')->group(function () {
         Route::post('/', [SupplierPaymentNotaController::class, 'store'])->name('store');
         Route::get('unpaid/{supplierCode}', [SupplierPaymentNotaController::class, 'unpaidPurchases'])->name('unpaid');
         Route::get('{code}/pdf', [SupplierPaymentNotaController::class, 'pdf'])->name('pdf')->where('code', '.*');
+        Route::get('{code}/excel', [SupplierPaymentNotaController::class, 'excel'])->name('excel')->where('code', '.*');
         Route::post('{code}/pay', [SupplierPaymentNotaController::class, 'pay'])->name('pay')->where('code', '.*');
         Route::post('{code}/cancel', [SupplierPaymentNotaController::class, 'cancel'])->name('cancel')->where('code', '.*');
         Route::get('{code}', [SupplierPaymentNotaController::class, 'show'])->name('show')->where('code', '.*');

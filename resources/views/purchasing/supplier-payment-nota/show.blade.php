@@ -19,6 +19,9 @@
                 <a href="{{ route($view . 'pdf', $nota->code) }}" target="_blank" class="btn btn-outline-danger btn-sm rounded-pill px-3">
                     <i class="mdi mdi-file-pdf-box me-1"></i> Cetak Nota (PDF)
                 </a>
+                <a href="{{ route($view . 'excel', $nota->code) }}" class="btn btn-outline-success btn-sm rounded-pill px-3">
+                    <i class="mdi mdi-file-excel-box me-1"></i> Unduh Excel
+                </a>
                 <a href="{{ route($view . 'index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Kembali</a>
             </div>
         </div>
@@ -27,7 +30,33 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm rounded-3"><div class="card-body">
                     <div class="text-muted fs-12">Status</div>
-                    @if ($nota->status === 'pending')
+                    @if ($nota->payments->isNotEmpty())
+            <div class="card border-0 shadow-sm rounded-3 mb-4">
+                <div class="card-body">
+                    <div class="fw-semibold mb-3">Pembayaran per Perusahaan</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr><th>Perusahaan</th><th>Tanggal Bayar</th><th>Sumber Dana</th><th>Kode Pembayaran</th><th class="text-end">Nominal</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($nota->payments as $payment)
+                                    <tr>
+                                        <td>{{ $payment->groupLabel }}</td>
+                                        <td>{{ $payment->paidDate?->format('d-m-Y') }}</td>
+                                        <td>{{ $payment->userBank ? (($payment->userBank->bank->name ?? 'Bank') . ' · ' . $payment->userBank->accountNumber . ' · ' . $payment->userBank->accountName) : '-' }}</td>
+                                        <td>{{ $payment->batchCode }}</td>
+                                        <td class="text-end">Rp {{ number_format($payment->amount, 0, ',', '.') }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        @if ($nota->status === 'pending')
                         <span class="badge bg-warning text-dark">Menunggu Pembayaran</span>
                     @elseif ($nota->status === 'paid')
                         <span class="badge bg-success">Lunas</span>
@@ -99,24 +128,36 @@
             <div class="card border-0 shadow-sm rounded-3">
                 <div class="card-body">
                     <div class="fw-semibold mb-3">Pembayaran oleh Kasir</div>
-                    <form method="POST" action="{{ route($view . 'pay', $nota->code) }}" class="row g-3 align-items-end" id="pay-form">
+                    <form method="POST" action="{{ route($view . 'pay', $nota->code) }}" id="pay-form">
                         @csrf
-                        <div class="col-md-4">
-                            <label class="form-label fs-12 fw-semibold">Tanggal Bayar</label>
-                            <input type="date" name="paidDate" class="form-control" value="{{ now()->format('Y-m-d') }}" required>
+                        <p class="text-muted fs-12">Setiap perusahaan dibayar dengan tanggal dan rekening sumber dananya sendiri. Rekening sudah terisi otomatis sesuai perusahaan dan dapat diganti bila perlu.</p>
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr><th>Perusahaan</th><th class="text-end">Nominal</th><th style="width: 190px;">Tanggal Bayar</th><th style="width: 340px;">Rekening Sumber Dana</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($blocks as $groupKey => $block)
+                                        <tr>
+                                            <td class="fw-semibold">{{ $block['label'] }}</td>
+                                            <td class="text-end">Rp {{ number_format($block['total'], 0, ',', '.') }}</td>
+                                            <td>
+                                                <input type="date" name="payments[{{ $groupKey }}][paidDate]" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}" required>
+                                            </td>
+                                            <td>
+                                                <select name="payments[{{ $groupKey }}][userBankCode]" class="form-select form-select-sm" required>
+                                                    <option value="">Pilih rekening</option>
+                                                    @foreach ($banks as $bank)
+                                                        <option value="{{ $bank->code }}" @selected(($defaultBanks[$groupKey] ?? null) === $bank->code)>{{ ($bank->bank->name ?? 'Bank') . ' · ' . $bank->accountNumber . ' · ' . $bank->accountName }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
                         </div>
-                        <div class="col-md-5">
-                            <label class="form-label fs-12 fw-semibold">Rekening Sumber Dana</label>
-                            <select name="userBankCode" class="form-select" required>
-                                <option value="">Pilih rekening</option>
-                                @foreach ($banks as $bank)
-                                    <option value="{{ $bank->code }}">{{ ($bank->bank->name ?? 'Bank') . ' · ' . $bank->accountNumber . ' · ' . $bank->accountName }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-3 d-flex gap-2">
-                            <button type="submit" class="btn btn-success rounded-pill px-4">Bayar Nota</button>
-                        </div>
+                        <button type="submit" class="btn btn-success rounded-pill px-4">Bayar Nota</button>
                     </form>
                     <form method="POST" action="{{ route($view . 'cancel', $nota->code) }}" class="mt-3" id="cancel-form">
                         @csrf

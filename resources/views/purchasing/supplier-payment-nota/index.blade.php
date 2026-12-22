@@ -51,6 +51,14 @@
                         </select>
                     </div>
                     <div class="col-md-2">
+                        <label class="form-label fs-12 fw-semibold">Dari Tanggal Nota</label>
+                        <input type="date" name="startDate" class="form-control form-control-sm" value="{{ request('startDate') }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fs-12 fw-semibold">Sampai Tanggal Nota</label>
+                        <input type="date" name="endDate" class="form-control form-control-sm" value="{{ request('endDate') }}">
+                    </div>
+                    <div class="col-md-1">
                         <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill px-3">Tampilkan</button>
                     </div>
                 </form>

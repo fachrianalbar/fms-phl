@@ -157,7 +157,7 @@
                         {{ $title }}
                         <span
                             class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill fs-12 px-2 py-1">
-                            {{ number_format($stats['totalCount'] ?? 0) }} Pembelian
+                            <span data-stat="totalCount">{{ number_format($stats['totalCount'] ?? 0) }}</span> Pembelian
                         </span>
                     </h4>
                     <p class="text-muted mb-0 fs-12">
@@ -201,7 +201,7 @@
                         <div>
                             <div class="stat-label">Total Pembelian</div>
                             <div class="stat-value text-primary">
-                                {{ number_format($stats['totalCount'] ?? 0) }}
+                                <span data-stat="totalCount">{{ number_format($stats['totalCount'] ?? 0) }}</span>
                                 <span class="fs-13 text-muted fw-normal">PO</span>
                             </div>
                         </div>
@@ -211,7 +211,7 @@
                     </div>
                     <div class="stat-desc text-truncate">
                         <i class="mdi mdi-calculator me-1 text-primary"></i>Total Tagihan:
-                        <strong>Rp {{ number_format($stats['totalBilling'] ?? 0, 0, ',', '.') }}</strong>
+                        <strong>Rp <span data-stat="totalBilling">{{ number_format($stats['totalBilling'] ?? 0, 0, ',', '.') }}</span></strong>
                     </div>
                 </div>
             </div>
@@ -222,7 +222,7 @@
                         <div>
                             <div class="stat-label">Belum Bayar</div>
                             <div class="stat-value text-danger">
-                                {{ number_format($stats['unpaidCount'] ?? 0) }}
+                                <span data-stat="unpaidCount">{{ number_format($stats['unpaidCount'] ?? 0) }}</span>
                                 <span class="fs-13 text-muted fw-normal">PO</span>
                             </div>
                         </div>
@@ -242,7 +242,7 @@
                         <div>
                             <div class="stat-label">Belum Lunas (DP)</div>
                             <div class="stat-value text-warning">
-                                {{ number_format($stats['partialCount'] ?? 0) }}
+                                <span data-stat="partialCount">{{ number_format($stats['partialCount'] ?? 0) }}</span>
                                 <span class="fs-13 text-muted fw-normal">PO</span>
                             </div>
                         </div>
@@ -263,7 +263,7 @@
                             <div class="stat-label">Total Sisa Hutang</div>
                             <div class="stat-value text-dark">
                                 <span class="fs-16">Rp</span>
-                                {{ number_format($stats['totalRemaining'] ?? 0, 0, ',', '.') }}
+                                <span data-stat="totalRemaining">{{ number_format($stats['totalRemaining'] ?? 0, 0, ',', '.') }}</span>
                             </div>
                         </div>
                         <div class="stat-icon-wrapper bg-danger-subtle text-danger">
@@ -272,7 +272,7 @@
                     </div>
                     <div class="stat-desc text-truncate">
                         <i class="mdi mdi-check-circle-outline me-1 text-success"></i>Terbayar:
-                        <strong>Rp {{ number_format($stats['totalPaid'] ?? 0, 0, ',', '.') }}</strong>
+                        <strong>Rp <span data-stat="totalPaid">{{ number_format($stats['totalPaid'] ?? 0, 0, ',', '.') }}</span></strong>
                     </div>
                 </div>
             </div>
@@ -285,17 +285,17 @@
                     <button type="button" class="filter-pill-btn active" data-status="all">
                         <i class="mdi mdi-format-list-bulleted"></i>
                         <span>Semua</span>
-                        <span class="badge-pill-count">{{ number_format($stats['totalCount'] ?? 0) }}</span>
+                        <span class="badge-pill-count"><span data-stat="totalCount">{{ number_format($stats['totalCount'] ?? 0) }}</span></span>
                     </button>
                     <button type="button" class="filter-pill-btn" data-status="Unpaid">
                         <i class="mdi mdi-close-circle-outline text-danger"></i>
                         <span>Belum Bayar</span>
-                        <span class="badge-pill-count">{{ number_format($stats['unpaidCount'] ?? 0) }}</span>
+                        <span class="badge-pill-count"><span data-stat="unpaidCount">{{ number_format($stats['unpaidCount'] ?? 0) }}</span></span>
                     </button>
                     <button type="button" class="filter-pill-btn" data-status="Partial">
                         <i class="mdi mdi-clock-outline text-warning"></i>
                         <span>Belum Lunas</span>
-                        <span class="badge-pill-count">{{ number_format($stats['partialCount'] ?? 0) }}</span>
+                        <span class="badge-pill-count"><span data-stat="partialCount">{{ number_format($stats['partialCount'] ?? 0) }}</span></span>
                     </button>
                 </div>
             </div>
@@ -340,26 +340,26 @@
                                     <div class="col-xl-3 col-md-6">
                                         <label class="filter-label" for="filterCode">Kode Pembelian</label>
                                         <input class="form-control" name="code" id="filterCode" type="text"
-                                            placeholder="Cari kode PO">
+                                            placeholder="Cari kode PO" value="{{ $initialFilters['code'] ?? '' }}">
                                     </div>
                                     <div class="col-xl-3 col-md-6">
                                         <label class="filter-label" for="filterPaymentStatus">Status Hutang</label>
                                         <select class="form-select select2-filter" name="paymentStatus"
                                             id="filterPaymentStatus">
                                             <option value="">Semua Status</option>
-                                            <option value="Unpaid">Belum Bayar</option>
-                                            <option value="Partial">Belum Lunas (DP)</option>
+                                            <option value="Unpaid" @selected(($initialFilters['paymentStatus'] ?? '') === 'Unpaid')>Belum Bayar</option>
+                                            <option value="Partial" @selected(($initialFilters['paymentStatus'] ?? '') === 'Partial')>Belum Lunas (DP)</option>
                                         </select>
                                     </div>
                                     <div class="col-xl-3 col-md-6">
                                         <label class="filter-label" for="startDate">Dari Tanggal PO</label>
                                         <input class="form-control filter-control" name="startDate" id="startDate"
-                                            type="text" placeholder="Pilih tanggal mulai">
+                                            type="text" placeholder="Pilih tanggal mulai" value="{{ $initialFilters['startDate'] ?? '' }}">
                                     </div>
                                     <div class="col-xl-3 col-md-6">
                                         <label class="filter-label" for="endDate">Sampai Tanggal PO</label>
                                         <input class="form-control filter-control" name="endDate" id="endDate" type="text"
-                                            placeholder="Pilih tanggal akhir">
+                                            placeholder="Pilih tanggal akhir" value="{{ $initialFilters['endDate'] ?? '' }}">
                                     </div>
                                     <div class="col-12 d-flex align-items-end justify-content-md-end gap-2">
                                         <button class="btn btn-filter-primary flex-grow-1 flex-md-grow-0" type="button"
@@ -552,7 +552,7 @@
         // STATE
         // =====================================================================
         let dt;
-        let currentStatusFilter = 'all';
+        let currentStatusFilter = {{ \Illuminate\Support\Js::from(in_array($initialFilters['paymentStatus'] ?? '', ['Unpaid', 'Partial'], true) ? $initialFilters['paymentStatus'] : 'all') }};
         let filterStartPicker;
         let filterEndPicker;
         const selectedPayments = {}; // code -> { code, supplier, remaining }
@@ -1430,6 +1430,17 @@
             });
 
             updateSelectionUI();
+            // Kartu statistik mengikuti filter aktif.
+            $('#dt').on('xhr.dt', function (e, settings, json) {
+                if (!json || !json.stats) return;
+                document.querySelectorAll('[data-stat]').forEach(function (el) {
+                    const value = json.stats[el.getAttribute('data-stat')];
+                    if (value !== undefined) {
+                        el.textContent = Number(value).toLocaleString('id-ID');
+                    }
+                });
+            });
+
             syncExportUrls();
         });
     </script>

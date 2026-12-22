@@ -236,7 +236,7 @@ class SupplierAndInventoryFilterExportTest extends TestCase
             $purchaseCtrl->index()->render(),
             $directPurchaseCtrl->index()->render(),
             $paymentCtrl->index()->render(),
-            $paymentCtrl->supplierDetail($this->supplierA->code)->render(),
+            $paymentCtrl->supplierDetail(Request::create('/purchasing/purchase-payment/supplier/'.$this->supplierA->code), $this->supplierA->code)->render(),
             $paymentCtrl->paid()->render(),
         ] as $html) {
             $this->assertFilterExportContract($html);
