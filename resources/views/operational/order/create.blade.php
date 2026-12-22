@@ -613,7 +613,7 @@
                         let originName = i.origin_location ? i.origin_location.name : '-';
                         let destName = i.destination_location ? i.destination_location.name : '-';
                         html +=
-                            `<option value="${i.code}">${i.name} (${originName} - ${destName}) - ${i.description || ''}</option>`;
+                            `<option value="${i.code}">${i.name} (${originName} - ${destName}) - ${(i.material && i.material.name) || i.description || ''}</option>`;
 
                     });
                     $('#routeData').html(html);

@@ -1087,7 +1087,7 @@ class OrderController extends Controller
         $customer = Customer::where('id', $customerId)->first();
         $route = Route::where('customerCode', $customer->code)
             ->where('routeTypeCode', $routeTypeCode)
-            ->with(['routeDetail', 'originLocation', 'destinationLocation'])
+            ->with(['routeDetail', 'originLocation', 'destinationLocation', 'material'])
             ->get();
 
         return $route;
