@@ -5,6 +5,10 @@
     'secondSegment' => $title,
 ])
 
+@push('style')
+    <link rel="stylesheet" type="text/css" href="{{ asset('assets/css/vendors/sweetalert2.css') }}">
+@endpush
+
 @section('content')
     <div class="col-sm-12">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
@@ -174,40 +178,36 @@
     <script src="{{ asset('assets/js/sweet-alert/sweetalert2.min.js') }}"></script>
     <script src="{{ asset('assets/js/sweet-alert/sweetalert.min.js') }}"></script>
     <script>
+        function confirmNotaSubmit(form, title, text, confirmButtonText) {
+            if (window.Swal && typeof Swal.fire === 'function') {
+                Swal.fire({
+                    title: title,
+                    text: text,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: confirmButtonText,
+                    cancelButtonText: 'Kembali'
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        form.submit();
+                    }
+                });
+            } else if (window.confirm(title + '\n' + text)) {
+                form.submit();
+            }
+        }
         const payForm = document.getElementById('pay-form');
         if (payForm) {
             payForm.addEventListener('submit', function (event) {
                 event.preventDefault();
-                Swal.fire({
-                    title: 'Bayar nota ini?',
-                    text: 'Pembayaran akan langsung tercatat ke PO, riwayat pembayaran, dan mutasi bank.',
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonText: 'Ya, bayar',
-                    cancelButtonText: 'Batal'
-                }).then(function (result) {
-                    if (result.isConfirmed) {
-                        payForm.submit();
-                    }
-                });
+                confirmNotaSubmit(payForm, 'Bayar nota ini?', 'Pembayaran akan langsung tercatat ke PO, riwayat pembayaran, dan mutasi bank.', 'Ya, bayar');
             });
         }
         const cancelForm = document.getElementById('cancel-form');
         if (cancelForm) {
             cancelForm.addEventListener('submit', function (event) {
                 event.preventDefault();
-                Swal.fire({
-                    title: 'Batalkan nota ini?',
-                    text: 'PO di dalamnya dapat dibayar kembali melalui jalur biasa.',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Ya, batalkan',
-                    cancelButtonText: 'Kembali'
-                }).then(function (result) {
-                    if (result.isConfirmed) {
-                        cancelForm.submit();
-                    }
-                });
+                confirmNotaSubmit(cancelForm, 'Batalkan nota ini?', 'PO di dalamnya dapat dibayar kembali melalui jalur biasa.', 'Ya, batalkan');
             });
         }
     </script>

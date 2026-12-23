@@ -229,4 +229,34 @@ class SupplierPaymentNotaTest extends TestCase
         $this->assertSame(200000, $grouped['grandTotal']);
         $this->assertSame(200000, $blockSum);
     }
+
+    public function test_show_page_loads_sweetalert_css_and_cancel_endpoint_works(): void
+    {
+        $purchase = $this->makePurchase(90000);
+        $nota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 90000],
+        ], null, 'tester');
+
+        $user = \App\Models\User::query()->firstOrFail();
+
+        // Popup konfirmasi SweetAlert2 tidak tampil tanpa CSS-nya; halaman
+        // detail nota wajib memuat sweetalert2.css dan fallback confirm().
+        $this->actingAs($user)
+            ->get('/purchasing/supplier-payment-nota/'.$nota->code)
+            ->assertOk()
+            ->assertSee('assets/css/vendors/sweetalert2.css', false)
+            ->assertSee('confirmNotaSubmit', false)
+            ->assertSee('Batalkan Nota');
+
+        $this->actingAs($user)
+            ->post('/purchasing/supplier-payment-nota/'.$nota->code.'/cancel')
+            ->assertRedirect();
+
+        $this->assertSame('cancelled', $nota->fresh()->status);
+
+        DB::table('supplier_payment_nota_detail')->where('notaCode', $nota->code)->delete();
+        DB::table('supplier_payment_nota')->where('code', $nota->code)->delete();
+        DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
+        DB::table('purchase')->where('code', $purchase->code)->delete();
+    }
 }
