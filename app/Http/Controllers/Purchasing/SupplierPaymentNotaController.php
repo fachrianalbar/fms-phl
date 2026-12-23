@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Purchasing;
 use App\Exports\SupplierPaymentNotaExport;
 use App\Http\Controllers\Controller;
 use App\Models\Inventory\Supplier;
+use App\Models\Purchasing\Purchase;
 use App\Models\Purchasing\SupplierPaymentNota;
 use App\Models\Bank\UserBank;
 use App\Services\Purchasing\SupplierPaymentNotaService;
@@ -28,10 +29,27 @@ class SupplierPaymentNotaController extends Controller
     {
         $status = $request->query('status', 'pending');
 
+        // Filter periode tanggal nota pembelian: nota masuk bila ada PO di
+        // dalamnya yang tanggal pembeliannya (purchase.date) masuk periode,
+        // walau nota pembayaran dibuat/dibayar di bulan berikutnya.
+        // Kode PO diambil dulu karena join langsung ke purchase bentrok
+        // collation (utf8mb4_unicode_ci vs utf8mb4_0900_ai_ci).
+        $purchaseCodes = null;
+        if ($request->filled('purchaseStartDate') || $request->filled('purchaseEndDate')) {
+            $purchaseCodes = Purchase::query()
+                ->when($request->filled('purchaseStartDate'), fn ($query) => $query->whereDate('date', '>=', $request->purchaseStartDate))
+                ->when($request->filled('purchaseEndDate'), fn ($query) => $query->whereDate('date', '<=', $request->purchaseEndDate))
+                ->pluck('code');
+        }
+
         $notas = SupplierPaymentNota::query()
-            ->with(['supplier', 'details'])
+            ->with(['supplier', 'details.purchase'])
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->when($request->filled('supplierCode'), fn ($query) => $query->where('supplierCode', $request->supplierCode))
+            ->when($purchaseCodes !== null, fn ($query) => $query->whereHas(
+                'details',
+                fn ($detail) => $detail->whereIn('purchaseCode', $purchaseCodes)
+            ))
             ->when($request->filled('startDate'), fn ($query) => $query->whereDate('created_at', '>=', $request->startDate))
             ->when($request->filled('endDate'), fn ($query) => $query->whereDate('created_at', '<=', $request->endDate))
             ->orderByDesc('created_at')

@@ -51,15 +51,26 @@
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label fs-12 fw-semibold">Dari Tanggal Nota</label>
-                        <input type="date" name="startDate" class="form-control form-control-sm" value="{{ request('startDate') }}">
+                        <label class="form-label fs-12 fw-semibold">Dari Tgl Nota Pembelian</label>
+                        <input type="date" name="purchaseStartDate" class="form-control form-control-sm" value="{{ request('purchaseStartDate') }}">
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label fs-12 fw-semibold">Sampai Tanggal Nota</label>
-                        <input type="date" name="endDate" class="form-control form-control-sm" value="{{ request('endDate') }}">
+                        <label class="form-label fs-12 fw-semibold">Sampai Tgl Nota Pembelian</label>
+                        <input type="date" name="purchaseEndDate" class="form-control form-control-sm" value="{{ request('purchaseEndDate') }}">
                     </div>
                     <div class="col-md-1">
                         <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill px-3">Tampilkan</button>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-muted fs-12">Periode tagihan mengikuti tanggal nota pembelian (PO) di dalam nota, bukan tanggal nota pembayaran dibuat/dibayar.</div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fs-12 fw-semibold">Dari Tgl Buat Nota</label>
+                        <input type="date" name="startDate" class="form-control form-control-sm" value="{{ request('startDate') }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fs-12 fw-semibold">Sampai Tgl Buat Nota</label>
+                        <input type="date" name="endDate" class="form-control form-control-sm" value="{{ request('endDate') }}">
                     </div>
                 </form>
 
@@ -69,6 +80,7 @@
                             <tr>
                                 <th>No Nota</th>
                                 <th>Tanggal Buat</th>
+                                <th>Periode Tgl Nota Pembelian</th>
                                 <th>Supplier</th>
                                 <th class="text-center">Jumlah PO</th>
                                 <th class="text-end">Total</th>
@@ -82,6 +94,20 @@
                                 <tr>
                                     <td class="fw-semibold">{{ $nota->code }}</td>
                                     <td>{{ $nota->created_at?->format('d-m-Y') }}</td>
+                                    <td>
+                                        @php
+                                            $purchaseDates = $nota->details
+                                                ->map(fn ($detail) => $detail->purchase?->date ? \Illuminate\Support\Carbon::parse($detail->purchase->date) : null)
+                                                ->filter();
+                                        @endphp
+                                        @if ($purchaseDates->isEmpty())
+                                            -
+                                        @elseif ($purchaseDates->min()->isSameDay($purchaseDates->max()))
+                                            {{ $purchaseDates->min()->format('d-m-Y') }}
+                                        @else
+                                            {{ $purchaseDates->min()->format('d-m-Y') }} s/d {{ $purchaseDates->max()->format('d-m-Y') }}
+                                        @endif
+                                    </td>
                                     <td>{{ $nota->supplier?->name ?? $nota->supplierCode }}</td>
                                     <td class="text-center">{{ $nota->details->count() }}</td>
                                     <td class="text-end">Rp {{ number_format($nota->totalAmount, 0, ',', '.') }}</td>
@@ -103,7 +129,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="text-center text-muted py-4">Belum ada nota pada filter ini.</td>
+                                    <td colspan="9" class="text-center text-muted py-4">Belum ada nota pada filter ini.</td>
                                 </tr>
                             @endforelse
                         </tbody>

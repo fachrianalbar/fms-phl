@@ -29,14 +29,14 @@ class SupplierPaymentNotaTest extends TestCase
             ->value('code');
     }
 
-    private function makePurchase(int $amount): Purchase
+    private function makePurchase(int $amount, ?string $date = null): Purchase
     {
         $code = 'PO-TEST-'.Str::upper(Str::random(8));
 
         $purchase = Purchase::create([
             'code' => $code,
             'supplierCode' => $this->supplierCode,
-            'date' => now()->format('Y-m-d'),
+            'date' => $date ?? now()->format('Y-m-d'),
             'time' => '10:00:00',
             'dueDate' => now()->addDays(14)->format('Y-m-d'),
             'status' => 1,
@@ -361,5 +361,61 @@ class SupplierPaymentNotaTest extends TestCase
         DB::table('supplier_payment_nota')->where('code', $nota->code)->delete();
         DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
         DB::table('purchase')->where('code', $purchase->code)->delete();
+    }
+
+    public function test_filter_nota_berdasarkan_tanggal_nota_pembelian_bukan_tanggal_bayar(): void
+    {
+        // PO 28 Nov, nota dibuat sekarang dan dibayar 10 Des:
+        // tetap masuk filter periode November.
+        $novPurchase = $this->makePurchase(110000, '2026-11-28');
+        $novNota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $novPurchase->code, 'amount' => 110000],
+        ], null, 'tester');
+        $this->payAllGroups($novNota, '2026-12-10');
+
+        // PO Desember tidak masuk filter November.
+        $decPurchase = $this->makePurchase(120000, '2026-12-05');
+        $decNota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $decPurchase->code, 'amount' => 120000],
+        ], null, 'tester');
+
+        // Nota campuran Nov+Des muncul di kedua periode.
+        $mixNov = $this->makePurchase(60000, '2026-11-20');
+        $mixDec = $this->makePurchase(70000, '2026-12-02');
+        $mixNota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $mixNov->code, 'amount' => 60000],
+            ['purchase_code' => $mixDec->code, 'amount' => 70000],
+        ], null, 'tester');
+
+        $user = \App\Models\User::query()->firstOrFail();
+        $november = $this->actingAs($user)->get(
+            '/purchasing/supplier-payment-nota?status=all&purchaseStartDate=2026-11-01&purchaseEndDate=2026-11-30'
+        )->assertOk()
+            ->assertSee('Dari Tgl Nota Pembelian')
+            ->assertSee('Dari Tgl Buat Nota')
+            ->assertSee('Periode Tgl Nota Pembelian');
+        $novCodes = collect($november->viewData('notas'))->pluck('code');
+        $this->assertTrue($novCodes->contains($novNota->code), 'Nota PO 28 Nov dibayar 10 Des harus masuk filter November.');
+        $this->assertFalse($novCodes->contains($decNota->code), 'Nota PO Desember tidak boleh masuk filter November.');
+        $this->assertTrue($novCodes->contains($mixNota->code), 'Nota campuran harus muncul di periode November.');
+
+        $december = $this->actingAs($user)->get(
+            '/purchasing/supplier-payment-nota?status=all&purchaseStartDate=2026-12-01&purchaseEndDate=2026-12-31'
+        )->assertOk();
+        $decCodes = collect($december->viewData('notas'))->pluck('code');
+        $this->assertFalse($decCodes->contains($novNota->code), 'Nota PO November tidak boleh masuk filter Desember.');
+        $this->assertTrue($decCodes->contains($decNota->code));
+        $this->assertTrue($decCodes->contains($mixNota->code), 'Nota campuran harus muncul di periode Desember.');
+
+        foreach ([$novNota, $decNota, $mixNota] as $nota) {
+            DB::table('supplier_payment_nota_payment')->where('notaCode', $nota->code)->delete();
+            DB::table('supplier_payment_nota_detail')->where('notaCode', $nota->code)->delete();
+            DB::table('supplier_payment_nota')->where('code', $nota->code)->delete();
+        }
+        foreach ([$novPurchase, $decPurchase, $mixNov, $mixDec] as $purchase) {
+            DB::table('purchase_payment_histories')->where('purchaseCode', $purchase->code)->delete();
+            DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
+            DB::table('purchase')->where('code', $purchase->code)->delete();
+        }
     }
 }
