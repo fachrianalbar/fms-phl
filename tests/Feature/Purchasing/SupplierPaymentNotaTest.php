@@ -349,12 +349,12 @@ class SupplierPaymentNotaTest extends TestCase
         $this->assertSame('left', $sheet->getStyle('B'.$accountRow)->getAlignment()->getHorizontal());
         // Lebar kolom tetap, bukan autosize melebar.
         $this->assertEqualsWithDelta(22, $sheet->getColumnDimension('A')->getWidth(), 0.1);
-        $this->assertEqualsWithDelta(17, $sheet->getColumnDimension('E')->getWidth(), 0.1);
+        $this->assertEqualsWithDelta(17, $sheet->getColumnDimension('F')->getWidth(), 0.1);
         // Grand total: angka asli format ribuan, rata kanan, bold.
         $this->assertNotNull($grandTotalRow);
-        $this->assertSame('#,##0', $sheet->getStyle('E'.$grandTotalRow)->getNumberFormat()->getFormatCode());
-        $this->assertSame('right', $sheet->getStyle('E'.$grandTotalRow)->getAlignment()->getHorizontal());
-        $this->assertTrue($sheet->getStyle('E'.$grandTotalRow)->getFont()->getBold());
+        $this->assertSame('#,##0', $sheet->getStyle('F'.$grandTotalRow)->getNumberFormat()->getFormatCode());
+        $this->assertSame('right', $sheet->getStyle('F'.$grandTotalRow)->getAlignment()->getHorizontal());
+        $this->assertTrue($sheet->getStyle('F'.$grandTotalRow)->getFont()->getBold());
 
         \Illuminate\Support\Facades\Storage::delete($path);
         DB::table('supplier_payment_nota_detail')->where('notaCode', $nota->code)->delete();
@@ -417,5 +417,165 @@ class SupplierPaymentNotaTest extends TestCase
             DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
             DB::table('purchase')->where('code', $purchase->code)->delete();
         }
+    }
+
+    public function test_rincian_nota_per_tanggal_pemakaian_dan_po_tampil_sekali(): void
+    {
+        // Pola contoh staff: satu PO, mobil yang sama memakai baut 2x pada
+        // tanggal pemakaian berbeda (5 & 12 Nov, masing-masing Rp70.000),
+        // dan PO lain bertanggal pembelian 9 Nov yang pemakaiannya 12 Nov.
+        $fleet = DB::table('fleet')->whereNull('deleted_at')->first();
+        $this->assertNotNull($fleet, 'Fleet seed required.');
+        $warehouseCode = DB::table('warehouse')->value('code');
+        $itemCode = DB::table('item')->value('code');
+
+        $makeUsagePurchase = function (string $purchaseDate, int $qty, int $price) use ($itemCode): array {
+            $code = 'PO-TEST-'.Str::upper(Str::random(8));
+            $detailCode = 'PD-TEST-'.Str::upper(Str::random(8));
+            Purchase::create([
+                'code' => $code,
+                'supplierCode' => $this->supplierCode,
+                'date' => $purchaseDate,
+                'time' => '10:00:00',
+                'dueDate' => '2026-12-31',
+                'status' => 1,
+                'paymentStatus' => 'Unpaid',
+                'paidAmount' => 0,
+                'totalPrice' => $qty * $price,
+                'ppn' => 0,
+                'is_direct' => 0,
+            ]);
+            DB::table('purchase_detail')->insert([
+                'id' => (string) Str::uuid(),
+                'code' => $detailCode,
+                'purchaseCode' => $code,
+                'itemCode' => $itemCode,
+                'qty' => $qty,
+                'receivedQty' => $qty,
+                'qtyUsed' => $qty,
+                'price' => $price,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return [$code, $detailCode];
+        };
+
+        $addUsage = function (string $detailCode, string $usageDate, int $qty, int $price) use ($fleet, $warehouseCode, $itemCode): void {
+            $maintenanceCode = 'MNT-TEST-'.Str::upper(Str::random(8));
+            $maintenanceDetailCode = 'FMD-TEST-'.Str::upper(Str::random(8));
+            DB::table('maintenance')->insert([
+                'id' => (string) Str::uuid(),
+                'code' => $maintenanceCode,
+                'date' => $usageDate,
+                'time' => '10:00:00',
+                'fleetCode' => $fleet->code,
+                'warehouseCode' => $warehouseCode,
+                'status' => 0,
+                'grand_total' => $qty * $price,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('maintenance_detail')->insert([
+                'id' => (string) Str::uuid(),
+                'code' => $maintenanceDetailCode,
+                'maintenanceCode' => $maintenanceCode,
+                'itemCode' => $itemCode,
+                'qty' => $qty,
+                'price' => $price,
+                'total' => $qty * $price,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('maintenance_fifo')->insert([
+                'id' => (string) Str::uuid(),
+                'code' => 'MF-TEST-'.Str::upper(Str::random(8)),
+                'maintenanceDetailCode' => $maintenanceDetailCode,
+                'purchaseDetailCode' => $detailCode,
+                'qty' => $qty,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        };
+
+        // PO pembelian 5 Nov: dipakai 5 Nov Rp70.000 + 12 Nov Rp70.000.
+        [$firstCode, $firstDetail] = $makeUsagePurchase('2026-11-05', 4, 35000);
+        $addUsage($firstDetail, '2026-11-05', 2, 35000);
+        $addUsage($firstDetail, '2026-11-12', 2, 35000);
+
+        // PO pembelian 9 Nov: dipakai 12 Nov Rp70.000.
+        [$secondCode, $secondDetail] = $makeUsagePurchase('2026-11-09', 2, 35000);
+        $addUsage($secondDetail, '2026-11-12', 2, 35000);
+
+        $nota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $firstCode, 'amount' => 140000],
+            ['purchase_code' => $secondCode, 'amount' => 70000],
+        ], null, 'tester');
+
+        $grouped = $this->notaService()->groupedDetail($nota->fresh());
+        $rows = collect($grouped['blocks'])->flatMap(fn ($block) => $block['rows'])->values();
+
+        // Total tidak berubah.
+        $this->assertSame(210000, $grouped['grandTotal']);
+        $this->assertSame(210000, collect($grouped['blocks'])->sum('total'));
+        $this->assertSame(210000, $rows->sum('amount'));
+
+        // PO pertama terpisah per tanggal pemakaian, bukan gabungan 140.000.
+        $firstRows = $rows->where('purchaseCode', $firstCode)->values();
+        $this->assertCount(2, $firstRows);
+        $this->assertSame('05-11-2026', $firstRows[0]['usageDateLabel']);
+        $this->assertSame(70000, $firstRows[0]['amount']);
+        $this->assertSame('12-11-2026', $firstRows[1]['usageDateLabel']);
+        $this->assertSame(70000, $firstRows[1]['amount']);
+        // Nomor PO + tanggal pembelian hanya tampil di baris pertama grup.
+        $this->assertTrue($firstRows[0]['showPurchase']);
+        $this->assertFalse($firstRows[1]['showPurchase']);
+        $this->assertSame('05-11-2026', $firstRows[0]['dateLabel']);
+
+        // PO kedua: tanggal pembelian 9 Nov, tanggal pemakaian 12 Nov.
+        $secondRows = $rows->where('purchaseCode', $secondCode)->values();
+        $this->assertCount(1, $secondRows);
+        $this->assertSame('09-11-2026', $secondRows[0]['dateLabel']);
+        $this->assertSame('12-11-2026', $secondRows[0]['usageDateLabel']);
+        $this->assertSame(70000, $secondRows[0]['amount']);
+
+        // Excel & detail web memuat kolom Tgl Pemakaian; PO tampil sekali.
+        $nota->load('supplier', 'payments');
+        $html = view('purchasing.supplier-payment-nota.excel', [
+            'nota' => $nota,
+            'blocks' => $grouped['blocks'],
+            'grandTotal' => $grouped['grandTotal'],
+        ])->render();
+        $this->assertStringContainsString('Tgl Pemakaian', $html);
+        $this->assertSame(1, substr_count($html, $firstCode));
+
+        $user = \App\Models\User::query()->firstOrFail();
+        $this->actingAs($user)
+            ->get('/purchasing/supplier-payment-nota/'.$nota->code)
+            ->assertOk()
+            ->assertSee('Tgl Pemakaian')
+            ->assertSee('12-11-2026');
+
+        $pdfHtml = view('purchasing.supplier-payment-nota.pdf', [
+            'nota' => $nota,
+            'blocks' => $grouped['blocks'],
+            'grandTotal' => $grouped['grandTotal'],
+        ])->render();
+        $this->assertStringContainsString('Tgl Pemakaian', $pdfHtml);
+        $this->assertSame(1, substr_count($pdfHtml, $firstCode));
+
+        $maintenanceDetailCodes = DB::table('maintenance_fifo')
+            ->whereIn('purchaseDetailCode', [$firstDetail, $secondDetail])
+            ->pluck('maintenanceDetailCode');
+        $maintenanceCodes = DB::table('maintenance_detail')
+            ->whereIn('code', $maintenanceDetailCodes)
+            ->pluck('maintenanceCode');
+        DB::table('maintenance_fifo')->whereIn('purchaseDetailCode', [$firstDetail, $secondDetail])->delete();
+        DB::table('maintenance_detail')->whereIn('code', $maintenanceDetailCodes)->delete();
+        DB::table('maintenance')->whereIn('code', $maintenanceCodes)->delete();
+        DB::table('supplier_payment_nota_detail')->where('notaCode', $nota->code)->delete();
+        DB::table('supplier_payment_nota')->where('code', $nota->code)->delete();
+        DB::table('purchase_detail')->whereIn('purchaseCode', [$firstCode, $secondCode])->delete();
+        DB::table('purchase')->whereIn('code', [$firstCode, $secondCode])->delete();
     }
 }

@@ -382,10 +382,15 @@ class PurchasePaymentService
      * Hitung rincian pemakaian & pembayaran per mobil untuk sekumpulan PO/invoice
      * secara bulk (bebas N+1) untuk DataTables & Export.
      *
+     * Bila $byUsageDate true, bucket dipisah juga per tanggal pemakaian
+     * (maintenance.date lewat maintenance_fifo), sehingga pemakaian mobil yang
+     * sama pada tanggal berbeda tampil sebagai baris terpisah. Baris hasil
+     * membawa 'usage_date' (Y-m-d, null bila belum terpakai/stok).
+     *
      * @param  Collection<int, Purchase>  $purchases
      * @return array<string, array<int, array<string, mixed>>>
      */
-    public function resolveVehicleBreakdownForPurchases(Collection $purchases): array
+    public function resolveVehicleBreakdownForPurchases(Collection $purchases, bool $byUsageDate = false): array
     {
         $purchaseCodes = $purchases->pluck('code')->filter()->unique()->values()->all();
         if ($purchaseCodes === []) {
@@ -430,6 +435,7 @@ class PurchasePaymentService
                     'mf.purchaseDetailCode',
                     'mf.qty as used_qty',
                     'm.fleetCode as fleet_code',
+                    'm.date as usage_date',
                     'f.plateNumber as plate_number',
                     'fc.name as owner_name',
                 ])
@@ -471,7 +477,8 @@ class PurchasePaymentService
                 string $itemCode,
                 string $itemName,
                 float $qty,
-                float $price
+                float $price,
+                ?string $usageDate = null
             ) use (&$buckets): void {
                 if (! isset($buckets[$key])) {
                     $buckets[$key] = [
@@ -479,6 +486,7 @@ class PurchasePaymentService
                         'plate_number' => $plateNumber,
                         'owner_name' => $ownerName,
                         'is_stock' => $isStock,
+                        'usage_date' => $usageDate,
                         'dpp_raw' => 0.0,
                         'items_map' => [],
                     ];
@@ -518,12 +526,13 @@ class PurchasePaymentService
                     }
                     $usedSum += $usedQty;
                     $fCode = $fifo->fleet_code ?: null;
-                    $key = $fCode ?: '__STOCK__';
+                    $usageDate = $byUsageDate ? ($fifo->usage_date ?: null) : null;
+                    $key = ($fCode ?: '__STOCK__').($byUsageDate ? '|'.($usageDate ?? '-') : '');
                     $plate = $fifo->plate_number ?: ($fCode ?: 'Stok Gudang');
                     $owner = $fifo->owner_name ?: '-';
                     $isStock = $fCode === null;
 
-                    $addToBucket($key, $fCode, $plate, $owner, $isStock, $itemCode, $itemName, $usedQty, $detailPrice);
+                    $addToBucket($key, $fCode, $plate, $owner, $isStock, $itemCode, $itemName, $usedQty, $detailPrice, $usageDate);
                 }
 
                 $unassignedQty = max(0.0, $detailQty - $usedSum);
@@ -533,7 +542,7 @@ class PurchasePaymentService
                         $plate = $hf?->plate_number ?: ($purchase->fleet?->plateNumber ?: $purchase->fleetCode);
                         $owner = $hf?->owner_name ?: '-';
                         $addToBucket(
-                            $purchase->fleetCode,
+                            $purchase->fleetCode.($byUsageDate ? '|-' : ''),
                             $purchase->fleetCode,
                             $plate,
                             $owner,
@@ -545,7 +554,7 @@ class PurchasePaymentService
                         );
                     } else {
                         $addToBucket(
-                            '__STOCK__',
+                            '__STOCK__'.($byUsageDate ? '|-' : ''),
                             null,
                             'Stok Gudang',
                             '-',
@@ -568,6 +577,7 @@ class PurchasePaymentService
                         'plate_number' => $hf?->plate_number ?: ($purchase->fleet?->plateNumber ?: $purchase->fleetCode),
                         'owner_name' => $hf?->owner_name ?: '-',
                         'is_stock' => false,
+                        'usage_date' => null,
                         'dpp_raw' => (float) $totalBilling,
                         'items_map' => [],
                     ];
@@ -577,17 +587,26 @@ class PurchasePaymentService
                         'plate_number' => 'Stok Gudang',
                         'owner_name' => '-',
                         'is_stock' => true,
+                        'usage_date' => null,
                         'dpp_raw' => (float) $totalBilling,
                         'items_map' => [],
                     ];
                 }
             }
 
-            // Urutkan: mobil dulu (A-Z plate_number), lalu Stok Gudang di paling akhir
+            // Urutkan: mobil dulu (A-Z plate_number), lalu Stok Gudang di paling akhir.
+            // Mode per tanggal pemakaian: tanggal pemakaian terlama dulu, lalu plat.
             $ordered = array_values($buckets);
-            usort($ordered, function (array $a, array $b): int {
+            usort($ordered, function (array $a, array $b) use ($byUsageDate): int {
                 if ($a['is_stock'] !== $b['is_stock']) {
                     return $a['is_stock'] ? 1 : -1;
+                }
+
+                if ($byUsageDate) {
+                    $byDate = strcmp((string) ($a['usage_date'] ?? '9999-12-31'), (string) ($b['usage_date'] ?? '9999-12-31'));
+                    if ($byDate !== 0) {
+                        return $byDate;
+                    }
                 }
 
                 return strcmp($a['plate_number'], $b['plate_number']);
@@ -645,6 +664,7 @@ class PurchasePaymentService
                     'plate_number' => $bucket['plate_number'],
                     'owner_name' => $bucket['owner_name'],
                     'is_stock' => $bucket['is_stock'],
+                    'usage_date' => $bucket['usage_date'] ?? null,
                     'dpp_amount' => $dppAmount,
                     'ppn_amount' => $ppnAmount,
                     'billing_amount' => $billingAmount,

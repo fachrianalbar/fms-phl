@@ -126,19 +126,20 @@
                     <div class="table-responsive mb-2">
                         <table class="table table-sm align-middle mb-0">
                             <thead>
-                                <tr><th>No PO</th><th>Tgl Pembelian</th><th>Plat Mobil</th><th class="text-end">Nominal</th></tr>
+                                <tr><th>No PO</th><th>Tgl Pembelian</th><th>Tgl Pemakaian</th><th>Plat Mobil</th><th class="text-end">Nominal</th></tr>
                             </thead>
                             <tbody>
                                 @foreach ($block['rows'] as $row)
                                     <tr>
-                                        <td>{{ $row['purchaseCode'] }}</td>
-                                        <td>{{ $row['dateLabel'] }}</td>
+                                        <td>{{ ($row['showPurchase'] ?? true) ? $row['purchaseCode'] : '' }}</td>
+                                        <td>{{ ($row['showPurchase'] ?? true) ? $row['dateLabel'] : '' }}</td>
+                                        <td>{{ $row['usageDateLabel'] ?? '-' }}</td>
                                         <td>{{ $row['plate'] }}</td>
                                         <td class="text-end">Rp {{ number_format($row['amount'], 0, ',', '.') }}</td>
                                     </tr>
                                 @endforeach
                                 <tr class="fw-semibold">
-                                    <td colspan="3" class="text-end">Total {{ $block['label'] }}</td>
+                                    <td colspan="4" class="text-end">Total {{ $block['label'] }}</td>
                                     <td class="text-end">Rp {{ number_format($block['total'], 0, ',', '.') }}</td>
                                 </tr>
                             </tbody>

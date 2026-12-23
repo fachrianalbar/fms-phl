@@ -359,7 +359,14 @@ class SupplierPaymentNotaService
 
     /**
      * Rincian nota terkelompok per perusahaan mobil (untuk tampil & cetak),
-     * urut tanggal pembelian terlama dulu.
+     * urut tanggal pembelian terlama dulu, di dalam satu PO urut tanggal
+     * pemakaian (maintenance.date). Pemakaian mobil yang sama pada tanggal
+     * berbeda tampil sebagai baris terpisah dengan nominal masing-masing.
+     * Nomor PO + tanggal pembelian hanya ditandai tampil pada baris pertama
+     * PO itu di dalam blok ('showPurchase'), baris lanjutan dikosongkan.
+     *
+     * Nominal dialokasikan dulu per bucket mobil seperti sebelumnya (total
+     * per perusahaan tidak berubah), baru dipecah per tanggal pemakaian.
      */
     public function groupedDetail(SupplierPaymentNota $nota): array
     {
@@ -371,6 +378,7 @@ class SupplierPaymentNotaService
             ->values();
 
         $breakdowns = $this->paymentService->resolveVehicleBreakdownForPurchases($purchases);
+        $usageBreakdowns = $this->paymentService->resolveVehicleBreakdownForPurchases($purchases, true);
 
         $blocks = [];
         foreach (SupplierPaymentReportService::GROUPS as $key => $label) {
@@ -386,6 +394,7 @@ class SupplierPaymentNotaService
             $amount = (int) $detail->amount;
             $dateLabel = $purchase?->date ? Carbon::parse($purchase->date)->format('d-m-Y') : '-';
             $buckets = $breakdowns[$detail->purchaseCode] ?? [];
+            $usageBuckets = $usageBreakdowns[$detail->purchaseCode] ?? [];
 
             $allocations = $this->allocateToBuckets($buckets, $amount);
 
@@ -393,22 +402,58 @@ class SupplierPaymentNotaService
                 $blocks['lainnya']['rows'][] = [
                     'purchaseCode' => $detail->purchaseCode,
                     'dateLabel' => $dateLabel,
+                    'usageDate' => null,
+                    'usageDateLabel' => '-',
                     'plate' => '-',
                     'amount' => $amount,
+                    'showPurchase' => true,
                 ];
                 $blocks['lainnya']['total'] += $amount;
                 continue;
             }
 
+            // Baris per PO dikumpulkan per blok dulu supaya bisa diurutkan
+            // per tanggal pemakaian sebelum masuk ke bloknya.
+            $rowsByBlock = [];
             foreach ($allocations as $allocation) {
                 $key = SupplierPaymentReportService::groupKey($allocation['owner_name'] ?? null);
-                $blocks[$key]['rows'][] = [
-                    'purchaseCode' => $detail->purchaseCode,
-                    'dateLabel' => $dateLabel,
-                    'plate' => $allocation['plate_number'] ?: '-',
-                    'amount' => $allocation['amount'],
-                ];
-                $blocks[$key]['total'] += $allocation['amount'];
+                foreach ($this->splitAllocationByUsageDate($allocation, $usageBuckets) as $row) {
+                    $rowsByBlock[$key][] = [
+                        'purchaseCode' => $detail->purchaseCode,
+                        'dateLabel' => $dateLabel,
+                        'usageDate' => $row['usage_date'],
+                        'usageDateLabel' => $row['usage_date']
+                            ? Carbon::parse($row['usage_date'])->format('d-m-Y')
+                            : '-',
+                        'plate' => $row['plate_number'] ?: '-',
+                        'amount' => $row['amount'],
+                        'showPurchase' => true,
+                    ];
+                    $blocks[$key]['total'] += $row['amount'];
+                }
+            }
+
+            foreach ($rowsByBlock as $key => $rows) {
+                usort($rows, function (array $a, array $b): int {
+                    $byDate = strcmp((string) ($a['usageDate'] ?? '9999-12-31'), (string) ($b['usageDate'] ?? '9999-12-31'));
+
+                    return $byDate !== 0 ? $byDate : strcmp($a['plate'], $b['plate']);
+                });
+                foreach ($rows as $row) {
+                    $blocks[$key]['rows'][] = $row;
+                }
+            }
+        }
+
+        // Nomor PO + tanggal pembelian cukup tampil sekali per PO di dalam
+        // blok; baris barang/pemakaian lanjutan di bawahnya dikosongkan.
+        foreach ($blocks as $key => $block) {
+            $seen = [];
+            foreach ($block['rows'] as $index => $row) {
+                if (isset($seen[$row['purchaseCode']])) {
+                    $blocks[$key]['rows'][$index]['showPurchase'] = false;
+                }
+                $seen[$row['purchaseCode']] = true;
             }
         }
 
@@ -418,6 +463,74 @@ class SupplierPaymentNotaService
             'blocks' => $blocks,
             'grandTotal' => (int) $nota->totalAmount,
         ];
+    }
+
+    /**
+     * Pecah nominal satu bucket mobil ke baris per tanggal pemakaian secara
+     * proporsional terhadap nilai pemakaian tanggal itu (sisa pembulatan ke
+     * baris terbesar), sehingga total bucket mobil tidak berubah.
+     *
+     * @param  array<string, mixed>  $allocation
+     * @param  array<int, array<string, mixed>>  $usageBuckets
+     * @return array<int, array{plate_number: string, usage_date: ?string, amount: int}>
+     */
+    private function splitAllocationByUsageDate(array $allocation, array $usageBuckets): array
+    {
+        $fleetCode = $allocation['fleet_code'] ?? null;
+        $plate = (string) ($allocation['plate_number'] ?? '');
+
+        $matches = array_values(array_filter($usageBuckets, function (array $bucket) use ($fleetCode, $plate): bool {
+            if ($fleetCode !== null && $fleetCode !== '') {
+                return ($bucket['fleet_code'] ?? null) === $fleetCode;
+            }
+
+            return empty($bucket['fleet_code'])
+                && (string) ($bucket['plate_number'] ?? '') === $plate;
+        }));
+
+        $amount = (int) $allocation['amount'];
+        if ($matches === []) {
+            return [[
+                'plate_number' => $plate,
+                'usage_date' => null,
+                'amount' => $amount,
+            ]];
+        }
+
+        $weights = array_map(function (array $bucket): int {
+            $remaining = (int) round((float) ($bucket['remaining_amount'] ?? 0));
+            $billing = (int) round((float) ($bucket['billing_amount'] ?? 0));
+
+            return max(0, $remaining > 0 ? $remaining : $billing);
+        }, $matches);
+        $totalWeight = array_sum($weights);
+
+        if ($totalWeight <= 0) {
+            return [[
+                'plate_number' => $plate,
+                'usage_date' => $matches[0]['usage_date'] ?? null,
+                'amount' => $amount,
+            ]];
+        }
+
+        $allocated = 0;
+        $largestIndex = 0;
+        $rows = [];
+        foreach ($matches as $index => $bucket) {
+            $share = (int) floor($amount * $weights[$index] / $totalWeight);
+            $rows[] = [
+                'plate_number' => (string) ($bucket['plate_number'] ?? $plate),
+                'usage_date' => $bucket['usage_date'] ?? null,
+                'amount' => $share,
+            ];
+            $allocated += $share;
+            if ($weights[$index] > $weights[$largestIndex]) {
+                $largestIndex = $index;
+            }
+        }
+        $rows[$largestIndex]['amount'] += $amount - $allocated;
+
+        return array_values(array_filter($rows, fn ($row) => $row['amount'] > 0));
     }
 
     /**
@@ -433,6 +546,7 @@ class SupplierPaymentNotaService
             $billing = (int) round((float) ($bucket['billing_amount'] ?? 0));
             $bucketAmount = $remaining > 0 ? $remaining : $billing;
             $normalized[] = [
+                'fleet_code' => $bucket['fleet_code'] ?? null,
                 'plate_number' => (string) ($bucket['plate_number'] ?? ''),
                 'owner_name' => (string) ($bucket['owner_name'] ?? ''),
                 'weight' => max(0, $bucketAmount),
@@ -451,6 +565,7 @@ class SupplierPaymentNotaService
         foreach ($normalized as $index => $bucket) {
             $share = (int) floor($amount * $bucket['weight'] / $totalWeight);
             $result[] = [
+                'fleet_code' => $bucket['fleet_code'],
                 'plate_number' => $bucket['plate_number'],
                 'owner_name' => $bucket['owner_name'],
                 'amount' => $share,

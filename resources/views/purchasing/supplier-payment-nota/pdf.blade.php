@@ -54,23 +54,25 @@
         <table>
             <thead>
                 <tr>
-                    <th style="width: 30%;">No PO</th>
-                    <th style="width: 20%;">Tgl Pembelian</th>
-                    <th style="width: 25%;">Plat Mobil</th>
+                    <th style="width: 28%;">No PO</th>
+                    <th style="width: 16%;">Tgl Pembelian</th>
+                    <th style="width: 16%;">Tgl Pemakaian</th>
+                    <th style="width: 20%;">Plat Mobil</th>
                     <th class="num">Nominal</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($block['rows'] as $row)
                     <tr>
-                        <td>{{ $row['purchaseCode'] }}</td>
-                        <td>{{ $row['dateLabel'] }}</td>
+                        <td>{{ ($row['showPurchase'] ?? true) ? $row['purchaseCode'] : '' }}</td>
+                        <td>{{ ($row['showPurchase'] ?? true) ? $row['dateLabel'] : '' }}</td>
+                        <td>{{ $row['usageDateLabel'] ?? '-' }}</td>
                         <td>{{ $row['plate'] }}</td>
                         <td class="num">{{ number_format($row['amount'], 0, ',', '.') }}</td>
                     </tr>
                 @endforeach
                 <tr>
-                    <td colspan="3" class="num"><strong>Total {{ $block['label'] }}</strong></td>
+                    <td colspan="4" class="num"><strong>Total {{ $block['label'] }}</strong></td>
                     <td class="num"><strong>{{ number_format($block['total'], 0, ',', '.') }}</strong></td>
                 </tr>
             </tbody>

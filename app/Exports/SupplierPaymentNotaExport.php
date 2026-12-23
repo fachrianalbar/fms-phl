@@ -35,8 +35,9 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
             'A' => 22,
             'B' => 26,
             'C' => 14,
-            'D' => 15,
-            'E' => 17,
+            'D' => 14,
+            'E' => 15,
+            'F' => 17,
         ];
     }
 
@@ -92,7 +93,7 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
                     $a = trim((string) $sheet->getCell('A'.$row)->getValue());
 
                     if ($row === 1) {
-                        $sheet->getStyle('A1:E1')->applyFromArray([
+                        $sheet->getStyle('A1:F1')->applyFromArray([
                             'font' => ['bold' => true, 'size' => 14],
                             'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
                         ]);
@@ -101,7 +102,7 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
                     }
 
                     if (in_array($a, ['Tujuan Bayar (Supplier)', 'Pembayaran per Perusahaan'], true)) {
-                        $sheet->getStyle('A'.$row.':E'.$row)->applyFromArray($sectionFill + $thinBorder);
+                        $sheet->getStyle('A'.$row.':F'.$row)->applyFromArray($sectionFill + $thinBorder);
                         $sheet->getStyle('A'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
                         continue;
                     }
@@ -111,7 +112,7 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
                             'font' => ['bold' => true],
                             'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT],
                         ]);
-                        $sheet->getStyle('B'.$row.':E'.$row)->applyFromArray($thinBorder);
+                        $sheet->getStyle('B'.$row.':F'.$row)->applyFromArray($thinBorder);
                         $sheet->getStyle('A'.$row)->applyFromArray($thinBorder);
                         $sheet->getStyle('B'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
 
@@ -131,44 +132,45 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
 
                     if ($a === 'Perusahaan') {
                         $inTable = true;
-                        $sheet->getStyle('A'.$row.':E'.$row)->applyFromArray($headerFill + $thinBorder);
+                        $sheet->getStyle('A'.$row.':F'.$row)->applyFromArray($headerFill + $thinBorder);
                         $sheet->getRowDimension($row)->setRowHeight(20);
                         continue;
                     }
 
-                    if ($inTable && ($a !== '' || trim((string) $sheet->getCell('B'.$row)->getValue()) !== '' || is_numeric($sheet->getCell('E'.$row)->getValue()))) {
+                    if ($inTable && ($a !== '' || trim((string) $sheet->getCell('B'.$row)->getValue()) !== '' || is_numeric($sheet->getCell('F'.$row)->getValue()))) {
                         $isGrandTotal = $a === 'Grand Total';
                         $isTotal = str_starts_with($a, 'Total ');
-                        $sheet->getStyle('A'.$row.':E'.$row)->applyFromArray($thinBorder);
+                        $sheet->getStyle('A'.$row.':F'.$row)->applyFromArray($thinBorder);
                         $sheet->getStyle('A'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
                         $sheet->getStyle('B'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
                         $sheet->getStyle('C'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                        $sheet->getStyle('D'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-                        $sheet->getStyle('D'.$row)->getAlignment()->setWrapText(true);
+                        $sheet->getStyle('D'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                        $sheet->getStyle('E'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+                        $sheet->getStyle('E'.$row)->getAlignment()->setWrapText(true);
                         // Nominal: angka asli (bukan teks), format ribuan, rata kanan.
-                        $nominal = $sheet->getCell('E'.$row)->getValue();
+                        $nominal = $sheet->getCell('F'.$row)->getValue();
                         if (is_numeric($nominal)) {
-                            $sheet->setCellValueExplicit('E'.$row, (float) $nominal, DataType::TYPE_NUMERIC);
+                            $sheet->setCellValueExplicit('F'.$row, (float) $nominal, DataType::TYPE_NUMERIC);
                         }
-                        $sheet->getStyle('E'.$row)->getNumberFormat()->setFormatCode('#,##0');
-                        $sheet->getStyle('E'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                        $sheet->getStyle('F'.$row)->getNumberFormat()->setFormatCode('#,##0');
+                        $sheet->getStyle('F'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
                         if ($isGrandTotal) {
-                            $sheet->getStyle('A'.$row.':E'.$row)->applyFromArray($grandTotalFill);
+                            $sheet->getStyle('A'.$row.':F'.$row)->applyFromArray($grandTotalFill);
                             $sheet->getRowDimension($row)->setRowHeight(20);
                         } elseif ($isTotal) {
-                            $sheet->getStyle('A'.$row.':E'.$row)->applyFromArray($totalFill);
+                            $sheet->getStyle('A'.$row.':F'.$row)->applyFromArray($totalFill);
                         }
                     }
                 }
 
-                $sheet->getStyle('A1:E'.$maxRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+                $sheet->getStyle('A1:F'.$maxRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
                 $sheet->getPageSetup()->setFitToPage(true);
                 $sheet->getPageSetup()->setFitToWidth(1);
                 $sheet->getPageSetup()->setFitToHeight(0);
                 $sheet->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_PORTRAIT);
                 $sheet->getPageSetup()->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4);
-                $sheet->getPageSetup()->setPrintArea('A1:E'.$maxRow);
+                $sheet->getPageSetup()->setPrintArea('A1:F'.$maxRow);
             },
         ];
     }
