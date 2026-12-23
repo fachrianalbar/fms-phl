@@ -136,7 +136,7 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
                         continue;
                     }
 
-                    if ($inTable && $a !== '') {
+                    if ($inTable && ($a !== '' || trim((string) $sheet->getCell('B'.$row)->getValue()) !== '' || is_numeric($sheet->getCell('E'.$row)->getValue()))) {
                         $isGrandTotal = $a === 'Grand Total';
                         $isTotal = str_starts_with($a, 'Total ');
                         $sheet->getStyle('A'.$row.':E'.$row)->applyFromArray($thinBorder);
