@@ -308,4 +308,58 @@ class SupplierPaymentNotaTest extends TestCase
         DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
         DB::table('purchase')->where('code', $purchase->code)->delete();
     }
+
+    public function test_excel_nota_rapi_rekening_rata_kiri_teks_dan_nominal_format_ribuan(): void
+    {
+        $purchase = $this->makePurchase(75000);
+        $nota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 75000],
+        ], null, 'tester');
+        $nota->load('supplier', 'payments');
+        $nota->supplier->bank_name = 'BCA';
+        $nota->supplier->bank_account_number = '0123456789';
+        $nota->supplier->bank_account_name = 'SUPPLIER UJI';
+        $grouped = $this->notaService()->groupedDetail($nota->fresh());
+
+        $path = 'nota-uji-rapi.xlsx';
+        \Maatwebsite\Excel\Facades\Excel::store(
+            new \App\Exports\SupplierPaymentNotaExport($nota, $grouped['blocks'], $grouped['grandTotal']),
+            $path
+        );
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load(
+            \Illuminate\Support\Facades\Storage::path($path)
+        )->getActiveSheet();
+
+        $accountRow = null;
+        $grandTotalRow = null;
+        for ($r = 1; $r <= $sheet->getHighestRow(); $r++) {
+            $a = trim((string) $sheet->getCell('A'.$r)->getValue());
+            if ($a === 'No Rekening Tujuan') {
+                $accountRow = $r;
+            }
+            if ($a === 'Grand Total') {
+                $grandTotalRow = $r;
+            }
+        }
+
+        $this->assertNotNull($accountRow);
+        // Rekening: teks persis (0 di depan utuh), rata kiri sejajar nilai lain.
+        $this->assertSame('0123456789', (string) $sheet->getCell('B'.$accountRow)->getValue());
+        $this->assertSame('s', $sheet->getCell('B'.$accountRow)->getDataType());
+        $this->assertSame('left', $sheet->getStyle('B'.$accountRow)->getAlignment()->getHorizontal());
+        // Lebar kolom tetap, bukan autosize melebar.
+        $this->assertEqualsWithDelta(22, $sheet->getColumnDimension('A')->getWidth(), 0.1);
+        $this->assertEqualsWithDelta(17, $sheet->getColumnDimension('E')->getWidth(), 0.1);
+        // Grand total: angka asli format ribuan, rata kanan, bold.
+        $this->assertNotNull($grandTotalRow);
+        $this->assertSame('#,##0', $sheet->getStyle('E'.$grandTotalRow)->getNumberFormat()->getFormatCode());
+        $this->assertSame('right', $sheet->getStyle('E'.$grandTotalRow)->getAlignment()->getHorizontal());
+        $this->assertTrue($sheet->getStyle('E'.$grandTotalRow)->getFont()->getBold());
+
+        \Illuminate\Support\Facades\Storage::delete($path);
+        DB::table('supplier_payment_nota_detail')->where('notaCode', $nota->code)->delete();
+        DB::table('supplier_payment_nota')->where('code', $nota->code)->delete();
+        DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
+        DB::table('purchase')->where('code', $purchase->code)->delete();
+    }
 }
