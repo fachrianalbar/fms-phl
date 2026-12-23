@@ -35,12 +35,12 @@
         <tr>
             <th style="width: 25%;">Supplier</th>
             <td>{{ $nota->supplier?->name ?? $nota->supplierCode }}</td>
-            <th style="width: 25%;">Bayar ke</th>
+            <th style="width: 25%;">Tujuan Bayar</th>
             <td>
                 @if ($nota->supplier?->bank_account_number)
                     {{ $nota->supplier->bank_name }} {{ $nota->supplier->bank_account_number }} a.n. {{ $nota->supplier->bank_account_name }}
                 @else
-                    -
+                    - belum diisi di Data Supplier -
                 @endif
             </td>
         </tr>

@@ -34,31 +34,6 @@
             <div class="col-md-3">
                 <div class="card border-0 shadow-sm rounded-3"><div class="card-body">
                     <div class="text-muted fs-12">Status</div>
-                    @if ($nota->payments->isNotEmpty())
-            <div class="card border-0 shadow-sm rounded-3 mb-4">
-                <div class="card-body">
-                    <div class="fw-semibold mb-3">Pembayaran per Perusahaan</div>
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead>
-                                <tr><th>Perusahaan</th><th>Tanggal Bayar</th><th>Sumber Dana</th><th>Kode Pembayaran</th><th class="text-end">Nominal</th></tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($nota->payments as $payment)
-                                    <tr>
-                                        <td>{{ $payment->groupLabel }}</td>
-                                        <td>{{ $payment->paidDate?->format('d-m-Y') }}</td>
-                                        <td>{{ $payment->userBank ? (($payment->userBank->bank->name ?? 'Bank') . ' · ' . $payment->userBank->accountNumber . ' · ' . $payment->userBank->accountName) : '-' }}</td>
-                                        <td>{{ $payment->batchCode }}</td>
-                                        <td class="text-end">Rp {{ number_format($payment->amount, 0, ',', '.') }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        @endif
 
         @if ($nota->status === 'pending')
                         <span class="badge bg-warning text-dark">Menunggu Pembayaran</span>
@@ -91,6 +66,56 @@
 
         @if ($nota->description)
             <div class="alert alert-light border mb-4">{{ $nota->description }}</div>
+        @endif
+
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-body">
+                <div class="fw-semibold mb-3">Tujuan Bayar (Supplier)</div>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <div class="text-muted fs-12">Supplier</div>
+                        <div class="fw-semibold">{{ $nota->supplier?->name ?? $nota->supplierCode }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-muted fs-12">Bank Tujuan</div>
+                        <div class="fw-semibold">{{ $nota->supplier?->bank_name ?: '- belum diisi di Data Supplier -' }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-muted fs-12">No Rekening Tujuan</div>
+                        <div class="fw-semibold">{{ $nota->supplier?->bank_account_number ?: '- belum diisi di Data Supplier -' }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-muted fs-12">Atas Nama</div>
+                        <div class="fw-semibold">{{ $nota->supplier?->bank_account_name ?: '- belum diisi di Data Supplier -' }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+                    @if ($nota->payments->isNotEmpty())
+            <div class="card border-0 shadow-sm rounded-3 mb-4">
+                <div class="card-body">
+                    <div class="fw-semibold mb-3">Pembayaran per Perusahaan</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr><th>Perusahaan</th><th>Tanggal Bayar</th><th>Sumber Dana</th><th>Kode Pembayaran</th><th class="text-end">Nominal</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($nota->payments as $payment)
+                                    <tr>
+                                        <td>{{ $payment->groupLabel }}</td>
+                                        <td>{{ $payment->paidDate?->format('d-m-Y') }}</td>
+                                        <td>{{ $payment->userBank ? (($payment->userBank->bank->name ?? 'Bank') . ' · ' . $payment->userBank->accountNumber . ' · ' . $payment->userBank->accountName) : '-' }}</td>
+                                        <td>{{ $payment->batchCode }}</td>
+                                        <td class="text-end">Rp {{ number_format($payment->amount, 0, ',', '.') }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         @endif
 
         <div class="card border-0 shadow-sm rounded-3 mb-4">

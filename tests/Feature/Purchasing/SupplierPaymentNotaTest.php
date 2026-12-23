@@ -259,4 +259,53 @@ class SupplierPaymentNotaTest extends TestCase
         DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
         DB::table('purchase')->where('code', $purchase->code)->delete();
     }
+
+    public function test_excel_and_show_page_include_supplier_bank_destination(): void
+    {
+        $purchase = $this->makePurchase(75000);
+        $nota = $this->notaService()->create($this->supplierCode, [
+            ['purchase_code' => $purchase->code, 'amount' => 75000],
+        ], null, 'tester');
+        $nota->load('supplier', 'payments');
+        $grouped = $this->notaService()->groupedDetail($nota->fresh());
+
+        // Rekening tujuan terisi: Excel memuat bank, nomor rekening, atas nama.
+        $nota->supplier->bank_name = 'BCA';
+        $nota->supplier->bank_account_number = '0123456789';
+        $nota->supplier->bank_account_name = 'SUPPLIER UJI';
+        $html = view('purchasing.supplier-payment-nota.excel', [
+            'nota' => $nota,
+            'blocks' => $grouped['blocks'],
+            'grandTotal' => $grouped['grandTotal'],
+        ])->render();
+        $this->assertStringContainsString('Tujuan Bayar (Supplier)', $html);
+        $this->assertStringContainsString('Bank Tujuan', $html);
+        $this->assertStringContainsString('No Rekening Tujuan', $html);
+        $this->assertStringContainsString('0123456789', $html);
+        $this->assertStringContainsString('SUPPLIER UJI', $html);
+
+        // Rekening kosong: penanda jelas, bukan diam kosong.
+        $nota->supplier->bank_name = null;
+        $nota->supplier->bank_account_number = null;
+        $nota->supplier->bank_account_name = null;
+        $htmlEmpty = view('purchasing.supplier-payment-nota.excel', [
+            'nota' => $nota,
+            'blocks' => $grouped['blocks'],
+            'grandTotal' => $grouped['grandTotal'],
+        ])->render();
+        $this->assertStringContainsString('- belum diisi di Data Supplier -', $htmlEmpty);
+
+        // Halaman detail web menampilkan tujuan bayar yang sama.
+        $user = \App\Models\User::query()->firstOrFail();
+        $this->actingAs($user)
+            ->get('/purchasing/supplier-payment-nota/'.$nota->code)
+            ->assertOk()
+            ->assertSee('Tujuan Bayar (Supplier)')
+            ->assertSee('No Rekening Tujuan');
+
+        DB::table('supplier_payment_nota_detail')->where('notaCode', $nota->code)->delete();
+        DB::table('supplier_payment_nota')->where('code', $nota->code)->delete();
+        DB::table('purchase_detail')->where('purchaseCode', $purchase->code)->delete();
+        DB::table('purchase')->where('code', $purchase->code)->delete();
+    }
 }

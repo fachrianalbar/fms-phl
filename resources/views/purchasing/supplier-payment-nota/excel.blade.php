@@ -9,16 +9,19 @@
         <tr><td colspan="5"><strong>Nota Pembayaran Supplier</strong></td></tr>
         <tr><td>No Nota</td><td colspan="4">{{ $nota->code }}</td></tr>
         <tr><td>Tanggal Buat</td><td colspan="4">{{ $nota->created_at?->format('d-m-Y') }}</td></tr>
+        <tr><td colspan="5"><strong>Tujuan Bayar (Supplier)</strong></td></tr>
         <tr><td>Supplier</td><td colspan="4">{{ $nota->supplier?->name ?? $nota->supplierCode }}</td></tr>
         <tr>
-            <td>Bayar ke</td>
-            <td colspan="4">
-                @if ($nota->supplier?->bank_account_number)
-                    {{ $nota->supplier->bank_name }} {{ $nota->supplier->bank_account_number }} a.n. {{ $nota->supplier->bank_account_name }}
-                @else
-                    -
-                @endif
-            </td>
+            <td>Bank Tujuan</td>
+            <td colspan="4">{{ $nota->supplier?->bank_name ?: '- belum diisi di Data Supplier -' }}</td>
+        </tr>
+        <tr>
+            <td>No Rekening Tujuan</td>
+            <td colspan="4" style="mso-number-format:'\@'">{{ $nota->supplier?->bank_account_number ?: '- belum diisi di Data Supplier -' }}</td>
+        </tr>
+        <tr>
+            <td>Atas Nama</td>
+            <td colspan="4">{{ $nota->supplier?->bank_account_name ?: '- belum diisi di Data Supplier -' }}</td>
         </tr>
         <tr>
             <td>Status</td>
