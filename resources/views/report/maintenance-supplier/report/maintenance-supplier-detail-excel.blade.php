@@ -20,18 +20,18 @@
     <table style="width: 100%; border-collapse: collapse; border: 1px solid black;">
         <thead>
             <tr>
-                <th colspan="12" style="font-weight: bold; font-size: 18px; text-align: center; padding: 10px;">
+                <th colspan="14" style="font-weight: bold; font-size: 18px; text-align: center; padding: 10px;">
                     Laporan Detail Perawatan Per Suplier
                 </th>
             </tr>
             <tr>
-                <th colspan="12" style="text-align: left; padding: 6px; font-size: 12px;">
+                <th colspan="14" style="text-align: left; padding: 6px; font-size: 12px;">
                     Suplier: {{ $supplier->name }} ({{ $supplier->code }}) | Perusahaan: {{ $fleetCompanyName ?? 'All' }} |
                     No Polisi: {{ $fleetPlate ?? 'All' }} | Tanggal: {{ $startLabel }} s/d {{ $endLabel }}
                 </th>
             </tr>
             <tr>
-                <th colspan="12" style="text-align: left; padding: 6px; font-size: 12px;">
+                <th colspan="14" style="text-align: left; padding: 6px; font-size: 12px;">
                     Total Maint: {{ number_format($summary['totalMaintenance'], 0, ',', '.') }} | Total Qty:
                     {{ number_format($summary['totalQty'], 1, ',', '.') }} | Total Pembayaran:
                     {{ number_format($summary['totalCost'], 0, ',', '.') }} | Utang Jth Tempo:
@@ -41,6 +41,8 @@
             </tr>
             <tr>
                 <th style="{{ $th }}">No</th>
+                <th style="{{ $th }}">No. PO</th>
+                <th style="{{ $th }}">Tgl Pembelian</th>
                 <th style="{{ $th }}">Kode MNT</th>
                 <th style="{{ $th }}">Tgl &amp; Jam Pemakaian</th>
                 <th style="{{ $th }}">Kode Item</th>
@@ -62,6 +64,8 @@
                 @endphp
                 <tr>
                     <td style="text-align: center;">{{ $loop->iteration }}</td>
+                    <td style="text-align: center;">{{ $row->poCodes ?: '-' }}</td>
+                    <td style="text-align: center;">{{ $row->poDate ? \Carbon\Carbon::parse($row->poDate)->format('d-m-Y') : '-' }}</td>
                     <td style="text-align: center;">{{ $row->code }}</td>
                     <td style="text-align: center;">{{ \Carbon\Carbon::parse($row->date)->format('d-m-Y') }} {{ \Carbon\Carbon::parse($row->time)->format('H:i') }}</td>
                     <td style="text-align: center;">{{ $row->itemCode }}</td>
@@ -76,11 +80,11 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="12" style="text-align: center;">No data found</td>
+                    <td colspan="14" style="text-align: center;">No data found</td>
                 </tr>
             @endforelse
             <tr>
-                <td colspan="7" style="text-align: right; font-weight: bold;">TOTAL ITEM USAGE</td>
+                <td colspan="9" style="text-align: right; font-weight: bold;">TOTAL ITEM USAGE</td>
                 <td style="text-align: center; font-weight: bold;">{{ number_format($runningQty, 1, ',', '.') }}</td>
                 <td></td>
                 <td style="text-align: right; font-weight: bold;">{{ number_format($runningCost, 0, ',', '.') }}</td>

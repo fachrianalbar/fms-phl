@@ -304,21 +304,8 @@ class SupplierAndInventoryEnhancementTest extends TestCase
             $this->assertSame(['PO-ENH-OLD-01', 'PO-ENH-NEW-01'], $codes);
         }
 
-        // Default sort on supplier summary places oldest debt (2027-01-05) before newer debt (2027-02-20)
-        $summaryRes = $this->getDatatableJson(route('dt.purchase-payment.unpaid-supplier', [
-            'draw' => 1,
-            'start' => 0,
-            'length' => 10,
-            'startDate' => '2027-01-01',
-            'endDate' => '2027-02-28',
-        ]));
-        $summaryRes->assertOk();
-        $summaryCodes = collect($summaryRes->json('data'))->pluck('supplierCode')->all();
-        $this->assertSame([$supOld->code, $supNew->code], $summaryCodes);
-        $this->assertArrayHasKey('oldestPurchaseDateHtml', $summaryRes->json('data.0'));
-
         // Chunked mPDF export returns 200 PDF
-        $pdfRes = $this->get(route('purchasing.purchase-payment.export-pdf', [
+        $pdfRes = $this->get(route('purchasing.purchase-payment.unpaid.export-pdf', [
             'supplierCode' => $supOld->code,
         ]));
         $pdfRes->assertOk();

@@ -59,6 +59,12 @@
                 <td><strong>{{ $block['total'] }}</strong></td>
             </tr>
         @endforeach
+        @if (($externalVendorCount ?? 0) > 0)
+            <tr>
+                <td colspan="5"><strong>Total Vendor Luar ({{ $externalVendorCount }} vendor)</strong></td>
+                <td><strong>{{ $externalTotal }}</strong></td>
+            </tr>
+        @endif
         <tr>
             <td colspan="5"><strong>Grand Total</strong></td>
             <td><strong>{{ $grandTotal }}</strong></td>

@@ -133,7 +133,6 @@ class MenuSeeder extends Seeder
         ['code' => 'FREIGHT_RATE_REPORT', 'name' => 'Freight Rate List', 'nama' => 'Daftar Ongkos Angkut', 'parentCode' => 'REPORT', 'url' => 'report/freight-rates', 'sort' => 11],
         ['code' => 'ITEM_PRICE_REPORT', 'name' => 'Item Price List', 'nama' => 'Daftar Harga Barang', 'parentCode' => 'REPORT', 'url' => 'report/item-prices', 'sort' => 12],
         ['code' => 'DRIVER_LIST_REPORT', 'name' => 'Driver List', 'nama' => 'Daftar Supir', 'parentCode' => 'REPORT', 'url' => 'report/drivers', 'sort' => 13],
-        ['code' => 'SUPPLIER_PAYMENT_REPORT', 'name' => 'Supplier Payment Report', 'nama' => 'Laporan Pembayaran Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier-payment', 'sort' => 14],
         ['code' => 'REPORT_FACTORY_TAX', 'name' => 'Factory Tax Report', 'nama' => 'Laporan Pajak Pabrik', 'parentCode' => 'REPORT', 'url' => 'report/factory-tax-report', 'sort' => 15],
         ['code' => 'REPORT_VENDOR_TAX', 'name' => 'Vendor Tax Report', 'nama' => 'Laporan Pajak Vendor', 'parentCode' => 'REPORT', 'url' => 'report/vendor-tax-report', 'sort' => 16],
         ['code' => 'SUPPLIER_PURCHASE', 'name' => 'Supplier Purchase Report', 'nama' => 'Laporan Pembelian Supplier', 'parentCode' => 'REPORT', 'url' => 'report/supplier', 'sort' => 17],

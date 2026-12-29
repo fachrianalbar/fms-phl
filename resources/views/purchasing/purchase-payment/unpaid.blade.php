@@ -8,33 +8,19 @@
 @push('style')
     <link rel="stylesheet" type="text/css"
         href="{{ asset('assets/libs/datatables.net-bs5/css/dataTables.bootstrap5.min.css') }}">
+    <link rel="stylesheet" type="text/css"
+        href="{{ asset('assets/libs/datatables.net-buttons-bs5/css/buttons.bootstrap5.min.css') }}">
+    <link rel="stylesheet" type="text/css"
+        href="{{ asset('assets/libs/datatables.net-keytable-bs5/css/keyTable.bootstrap5.min.css') }}">
+    <link rel="stylesheet" type="text/css"
+        href="{{ asset('assets/libs/datatables.net-responsive-bs5/css/responsive.bootstrap5.min.css') }}">
+    <link rel="stylesheet" type="text/css"
+        href="{{ asset('assets/libs/datatables.net-select-bs5/css/select.bootstrap5.min.css') }}">
+    <link rel="stylesheet" type="text/css" href="{{ asset('assets/css/vendors/sweetalert2.css') }}">
     <link rel="stylesheet" type="text/css" href="{{ asset('assets/css/vendors/select2.css') }}">
     <link rel="stylesheet" type="text/css" href="{{ asset('assets/css/custom-select2.css') }}">
 
     @include('purchasing.purchase-payment.partials.table-style')
-
-    <style>
-        /* Baris rekap dapat diklik untuk membuka detail PO supplier. */
-        #dt tbody tr {
-            cursor: pointer;
-        }
-
-        .supplier-name-cell {
-            font-weight: 600;
-            color: #0f172a;
-        }
-
-        .supplier-count-badge {
-            font-size: 11px;
-            padding: 2px 8px;
-            border-radius: 20px;
-            font-weight: 700;
-        }
-
-        html[data-bs-theme="dark"] .supplier-name-cell {
-            color: var(--bs-heading-color);
-        }
-    </style>
 @endpush
 
 @section('content')
@@ -49,18 +35,22 @@
                 <div>
                     <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
                         {{ $title }}
+                        <span
+                            class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill fs-12 px-2 py-1">
+                            <span data-stat="totalCount">{{ number_format($stats['totalCount'] ?? 0) }}</span> PO
+                        </span>
                     </h4>
                     <p class="text-muted mb-0 fs-12">
-                        Rekap utang per supplier. Klik supplier untuk melihat daftar PO &amp; proses pembayarannya.
+                        Pemberitahuan PO yang belum dibayar. Pembayaran dilakukan melalui Nota Pembayaran Supplier.
                     </p>
                 </div>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <a href="{{ route('purchasing.purchase-payment.export-excel') }}" target="_blank" id="export-excel"
+                <a href="{{ route('purchasing.purchase-payment.unpaid.export-excel') }}" target="_blank" id="export-excel"
                     class="btn btn-icon btn-sm bg-success-subtle" data-bs-toggle="tooltip" title="Export Excel">
                     <i class="mdi mdi-file-excel fs-14 text-success"></i>
                 </a>
-                <a href="{{ route('purchasing.purchase-payment.export-pdf') }}" target="_blank" id="export-pdf"
+                <a href="{{ route('purchasing.purchase-payment.unpaid.export-pdf') }}" target="_blank" id="export-pdf"
                     class="btn btn-icon btn-sm bg-danger-subtle" data-bs-toggle="tooltip" title="Export PDF">
                     <i class="mdi mdi-file-pdf-box fs-14 text-danger"></i>
                 </a>
@@ -85,7 +75,7 @@
                 <div class="stat-card">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <div class="stat-label">Total Hutang</div>
+                            <div class="stat-label">Total Tagihan</div>
                             <div class="stat-value text-primary">
                                 <span class="fs-16">Rp</span> <span data-stat="totalBilling">{{ number_format($stats['totalBilling'] ?? 0, 0, ',', '.') }}</span>
                             </div>
@@ -165,47 +155,43 @@
 
         {{-- Main Table --}}
         <div class="table-container-card mb-4">
-            <div class="table-top-bar d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <button type="button" class="filter-pill-btn active" data-status="all">
-                        <i class="mdi mdi-format-list-bulleted"></i>
-                        <span>Semua Supplier</span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="card-body p-3">
+            <div class="card-body p-4">
                 <div class="filter-card">
                     <button type="button" class="filter-card-header" data-bs-toggle="collapse"
-                        data-bs-target="#purchaseSummaryFilterCollapse" aria-expanded="false"
-                        aria-controls="purchaseSummaryFilterCollapse">
+                        data-bs-target="#purchaseUnpaidFilterCollapse" aria-expanded="false"
+                        aria-controls="purchaseUnpaidFilterCollapse">
                         <span class="filter-card-heading">
                             <i class="mdi mdi-filter-variant"></i>
                             <strong>Filter Data</strong>
-                            <small>Gunakan filter untuk mempersempit rekap hutang supplier</small>
+                            <small>Gunakan filter untuk mempersempit daftar hutang belum lunas</small>
                         </span>
                         <i class="mdi mdi-chevron-down filter-card-chevron"></i>
                     </button>
 
-                    <div class="collapse filter-collapse" id="purchaseSummaryFilterCollapse">
+                    <div class="collapse filter-collapse" id="purchaseUnpaidFilterCollapse">
                         <div class="filter-collapse-body">
                             <div id="filterForm">
                                 <div class="row g-3">
                                     <div class="col-xl-3 col-md-6">
+                                        <label class="filter-label" for="code">Kode Pembelian</label>
+                                        <input class="form-control" name="code" id="code" type="text"
+                                            placeholder="Kode pembelian">
+                                    </div>
+                                    <div class="col-xl-3 col-md-6">
                                         <label class="filter-label" for="supplierCode">Supplier</label>
                                         <select class="form-select select2-filter" name="supplierCode" id="supplierCode">
                                             <option value="">Semua Supplier</option>
-                                            @foreach ($suppliers ?? [] as $s)
-                                                <option value="{{ $s->code }}">{{ $s->name }}</option>
+                                            @foreach ($suppliers as $item)
+                                                <option value="{{ $item->code }}">{{ $item->name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
                                     <div class="col-xl-3 col-md-6">
-                                        <label class="filter-label" for="paymentStatus">Status Pembayaran</label>
+                                        <label class="filter-label" for="paymentStatus">Status</label>
                                         <select class="form-select select2-filter" name="paymentStatus" id="paymentStatus">
                                             <option value="">Semua Status</option>
                                             <option value="Unpaid">Belum Bayar</option>
-                                            <option value="Partial">Belum Lunas (DP)</option>
+                                            <option value="Partial">Sebagian (DP)</option>
                                         </select>
                                     </div>
                                     <div class="col-xl-3 col-md-6">
@@ -234,25 +220,26 @@
                     </div>
                 </div>
 
-                <div class="text-muted fs-12 mb-2">
-                    <i class="mdi mdi-information-outline me-1 text-primary"></i>
-                    Klik baris supplier atau tombol <strong>Detail</strong> untuk melihat daftar PO
-                    dan membayar hutang (DP, cicilan &amp; pelunasan).
+                <div class="text-muted fs-12 mb-3">
+                    <i class="mdi mdi-information-outline me-1 text-warning"></i>
+                    Daftar PO yang belum dibayar, urut tanggal PO terlama. Baris merah sudah melewati jatuh tempo,
+                    baris kuning jatuh tempo dalam 7 hari. Untuk membayar, buat Nota Pembayaran Supplier.
                 </div>
                 <div class="table-responsive custom-scrollbar">
                     <table class="table table-striped nowrap purchase-payment-table" id="dt">
                         <thead>
                             <tr>
+                                <th class="text-center" style="width: 60px;">Aksi</th>
                                 <th class="text-center" style="width: 45px;">No</th>
+                                <th>Kode Pembelian</th>
+                                <th class="text-center">Tanggal PO</th>
+                                <th class="text-center">Jatuh Tempo</th>
+                                <th>Mobil</th>
                                 <th>Supplier</th>
-                                <th class="text-center">Hutang Terlama</th>
-                                <th class="text-center">Jumlah PO</th>
-                                <th class="text-center">Belum Bayar</th>
-                                <th class="text-center">Belum Lunas</th>
                                 <th class="text-end">Total Tagihan</th>
                                 <th class="text-end">Terbayar</th>
-                                <th class="text-end">Sisa Hutang</th>
-                                <th class="text-center" style="width: 110px;">Aksi</th>
+                                <th class="text-end">Sisa</th>
+                                <th class="text-center">Status</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -261,12 +248,29 @@
             </div>
         </div>
     </div>
+
+    @include('purchasing.purchase-payment.partials.detail-modal')
 @endsection
 
 @push('script')
     <script src="{{ asset('assets/libs/datatables.net/js/jquery.dataTables.min.js') }}"></script>
     <script src="{{ asset('assets/libs/datatables.net-bs5/js/dataTables.bootstrap5.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-buttons/js/dataTables.buttons.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-keytable/js/dataTables.keyTable.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-keytable-bs5/js/keyTable.bootstrap5.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-responsive/js/dataTables.responsive.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-responsive-bs5/js/responsive.bootstrap5.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-select/js/dataTables.select.min.js') }}"></script>
+    <script src="{{ asset('assets/libs/datatables.net-select-bs5/js/select.bootstrap5.min.js') }}"></script>
+
+    <script src="{{ asset('assets/js/sweet-alert/sweetalert2.min.js') }}"></script>
+
+    @include('purchasing.purchase-payment.partials.flash-swal')
+
     <script src="{{ asset('assets/js/select2/select2.full.min.js') }}"></script>
+    <script src="{{ asset('assets/js/select2/select2-custom.js') }}"></script>
+
+    @include('purchasing.purchase-payment.partials.detail-modal-script')
 
     <script>
         $(document).ready(function () {
@@ -297,6 +301,7 @@
 
             function getFilters() {
                 return {
+                    code: $('#code').val() || '',
                     supplierCode: $('#supplierCode').val() || '',
                     paymentStatus: $('#paymentStatus').val() || '',
                     startDate: $('#startDate').val() || '',
@@ -310,8 +315,26 @@
                     if (entry[1]) params.set(entry[0], entry[1]);
                 });
                 const query = params.toString() ? '?' + params.toString() : '';
-                $('#export-excel').attr('href', "{{ route('purchasing.purchase-payment.export-excel') }}" + query);
-                $('#export-pdf').attr('href', "{{ route('purchasing.purchase-payment.export-pdf') }}" + query);
+                $('#export-excel').attr('href', "{{ route('purchasing.purchase-payment.unpaid.export-excel') }}" + query);
+                $('#export-pdf').attr('href', "{{ route('purchasing.purchase-payment.unpaid.export-pdf') }}" + query);
+            }
+
+            function formatCurrency(value) {
+                return 'Rp ' + new Intl.NumberFormat('id-ID', {
+                    maximumFractionDigits: 0
+                }).format(Math.round(Number(value) || 0));
+            }
+
+            function escapeHtml(value) {
+                return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
+                    return {
+                        '&': '&amp;',
+                        '<': '&lt;',
+                        '>': '&gt;',
+                        '"': '&quot;',
+                        "'": '&#39;'
+                    }[character];
+                });
             }
 
             const dt = $('#dt').DataTable({
@@ -322,88 +345,111 @@
                 "autoWidth": false,
                 "pageLength": 25,
                 "ajax": {
-                    "url": "{{ route('dt.purchase-payment.unpaid-supplier') }}",
+                    "url": "{{ route('dt.purchase-payment.unpaid') }}",
                     "data": function (d) {
                         Object.assign(d, getFilters());
                     }
                 },
                 "columns": [{
+                    "data": 'action',
+                    "className": 'text-center align-middle',
+                    "orderable": false,
+                    "searchable": false
+                },
+                {
                     "data": 'DT_RowIndex',
                     "className": 'text-center align-middle',
                     "orderable": false,
                     "searchable": false
                 },
                 {
-                    "data": 'supplierName',
-                    "name": 'supplierName',
-                    "className": 'align-middle supplier-name-cell'
+                    "data": 'code',
+                    "className": 'align-middle'
                 },
                 {
-                    "data": 'oldestPurchaseDateHtml',
-                    "name": 'oldestPurchaseDateHtml',
-                    "className": 'text-center align-middle'
+                    "data": 'purchaseDate',
+                    "className": 'align-middle text-center'
                 },
                 {
-                    "data": 'poCount',
-                    "className": 'text-center align-middle',
-                    "searchable": false,
-                    "render": function (data) {
-                        return '<span class="supplier-count-badge bg-primary-subtle text-primary">' + data + ' PO</span>';
-                    }
+                    "data": 'dueDateHtml',
+                    "className": 'align-middle text-center'
                 },
                 {
-                    "data": 'unpaidCount',
-                    "className": 'text-center align-middle',
-                    "searchable": false,
-                    "render": function (data) {
-                        return data > 0
-                            ? '<span class="supplier-count-badge bg-danger-subtle text-danger">' + data + '</span>'
-                            : '<span class="text-muted">0</span>';
-                    }
-                },
-                {
-                    "data": 'partialCount',
-                    "className": 'text-center align-middle',
-                    "searchable": false,
-                    "render": function (data) {
-                        return data > 0
-                            ? '<span class="supplier-count-badge bg-warning-subtle text-warning-emphasis">' + data + '</span>'
-                            : '<span class="text-muted">0</span>';
-                    }
-                },
-                {
-                    "data": 'totalBillingHtml',
-                    "className": 'text-end align-middle payment-money',
-                    "searchable": false
-                },
-                {
-                    "data": 'totalPaidHtml',
-                    "className": 'text-end align-middle payment-money',
-                    "searchable": false
-                },
-                {
-                    "data": 'totalRemainingHtml',
-                    "className": 'text-end align-middle payment-money',
-                    "searchable": false
-                },
-                {
-                    "data": 'action',
-                    "className": 'text-center align-middle',
+                    "data": 'fleetPlate',
+                    "name": 'fleetPlate',
+                    "className": 'align-middle',
                     "orderable": false,
-                    "searchable": false
+                    "searchable": true,
+                    "render": function (data, type, row) {
+                        const breakdown = (row && Array.isArray(row.vehicleBreakdown)) ? row.vehicleBreakdown : [];
+                        if (breakdown.length > 1) {
+                            return '<div class="d-flex flex-column gap-1">' + breakdown.map(function (v) {
+                                const badgeClass = v.is_stock
+                                    ? 'badge bg-light text-muted border font-monospace fs-11'
+                                    : 'badge bg-secondary-subtle text-secondary-emphasis font-monospace fs-11';
+                                const amt = Math.max(0, Number(v.remaining_amount != null ? v.remaining_amount : v.billing_amount) || 0);
+                                return '<div class="d-flex align-items-center gap-1">'
+                                    + '<span class="' + badgeClass + '">' + escapeHtml(v.plate_number || '-') + '</span>'
+                                    + '<span class="font-monospace fs-11 text-danger">· ' + formatCurrency(amt) + '</span>'
+                                    + '</div>';
+                            }).join('') + '</div>';
+                        }
+                        if (!data || data === '-') {
+                            return '<span class="text-muted">-</span>';
+                        }
+                        const plates = String(data).split(',').map(function (p) {
+                            return p.trim();
+                        }).filter(Boolean);
+                        if (plates.length === 0) {
+                            return '<span class="text-muted">-</span>';
+                        }
+                        return plates.map(function (plate) {
+                            return '<span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace fs-11">' + escapeHtml(plate) + '</span>';
+                        }).join(' ');
+                    }
+                },
+                {
+                    "data": 'supplier.name',
+                    "name": 'supplierName',
+                    "className": 'align-middle'
+                },
+                {
+                    "data": 'totalPrice',
+                    "className": 'text-end align-middle payment-money'
+                },
+                {
+                    "data": 'paidAmount',
+                    "className": 'text-end align-middle payment-money fw-semibold text-success'
+                },
+                {
+                    "data": 'remaining',
+                    "className": 'text-end align-middle payment-money fw-semibold text-danger'
+                },
+                {
+                    "data": 'paymentStatusHtml',
+                    "className": 'text-center align-middle'
                 }
                 ],
                 "order": [
-                    [2, 'asc']
+                    [3, 'asc']
                 ],
+                "drawCallback": function () {
+                    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+                        let tooltipTriggerList = [].slice.call(document.querySelectorAll(
+                            '[data-bs-toggle="tooltip"]'));
+                        tooltipTriggerList.map(function (el) {
+                            return new bootstrap.Tooltip(el);
+                        });
+                    }
+                },
                 "language": {
                     "processing": "Memuat data...",
                     "search": "",
-                    "searchPlaceholder": "Cari nama supplier...",
+                    "searchPlaceholder": "Cari kode pembelian / supplier...",
                     "lengthMenu": "Tampilkan _MENU_ data",
-                    "info": "Menampilkan _START_ sampai _END_ dari _TOTAL_ supplier",
+                    "info": "Menampilkan _START_ sampai _END_ dari _TOTAL_ data",
                     "infoEmpty": "Tidak ada data",
-                    "zeroRecords": "Tidak ditemukan supplier yang sesuai",
+                    "zeroRecords": "Tidak ditemukan data yang sesuai",
                     "paginate": {
                         "next": "<i class='mdi mdi-chevron-right'></i>",
                         "previous": "<i class='mdi mdi-chevron-left'></i>"
@@ -411,40 +457,15 @@
                 }
             });
 
-            // Teruskan filter aktif (tanggal/status) ke halaman detail supplier,
-            // agar daftar PO mengikuti filter yang sama dengan rekap.
-            function detailUrl(supplierCode) {
-                const filters = getFilters();
-                const params = new URLSearchParams();
-                ['code', 'paymentStatus', 'startDate', 'endDate'].forEach(function (key) {
-                    if (filters[key]) params.set(key, filters[key]);
+            // Kartu statistik mengikuti filter aktif.
+            $('#dt').on('xhr.dt', function (e, settings, json) {
+                if (!json || !json.stats) return;
+                document.querySelectorAll('[data-stat]').forEach(function (el) {
+                    const value = json.stats[el.getAttribute('data-stat')];
+                    if (value !== undefined) {
+                        el.textContent = Number(value).toLocaleString('id-ID');
+                    }
                 });
-                const query = params.toString() ? '?' + params.toString() : '';
-                return '{{ route("purchasing.purchase-payment.index") }}' + '/supplier/' + encodeURIComponent(supplierCode) + query;
-            }
-
-            // Klik baris → buka detail PO supplier
-            $(document).on('click', '#dt tbody tr', function (event) {
-                if ($(event.target).closest('a, button, input, select').length) {
-                    return;
-                }
-
-                const rowData = dt.row(this).data();
-
-                if (!rowData || !rowData.supplierCode) return;
-
-                window.location.href = detailUrl(rowData.supplierCode);
-            });
-
-            // Tombol Detail → buka detail PO supplier dengan filter yang sama
-            $(document).on('click', '#dt tbody a[href*="/supplier/"]', function (event) {
-                event.preventDefault();
-                const rowData = dt.row($(this).closest('tr')).data();
-                if (rowData && rowData.supplierCode) {
-                    window.location.href = detailUrl(rowData.supplierCode);
-                } else {
-                    window.location.href = this.href;
-                }
             });
 
             function reloadWithFilters() {
@@ -453,6 +474,13 @@
             }
 
             $('#btnFilter').on('click', reloadWithFilters);
+            $('#code').on('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    reloadWithFilters();
+                }
+            });
+
             $('#btnResetFilter').on('click', function () {
                 $('#filterForm').find('input').val('');
                 $('.select2-filter').val('').trigger('change');
@@ -467,7 +495,6 @@
                 reloadWithFilters();
             });
 
-            // Refresh
             $('#btn-refresh-table').on('click', function () {
                 const icon = $('#refresh-icon');
                 icon.addClass('mdi-spin');
@@ -478,15 +505,10 @@
                 });
             });
 
-            // Kartu statistik mengikuti filter aktif.
-            $('#dt').on('xhr.dt', function (e, settings, json) {
-                if (!json || !json.stats) return;
-                document.querySelectorAll('[data-stat]').forEach(function (el) {
-                    const value = json.stats[el.getAttribute('data-stat')];
-                    if (value !== undefined) {
-                        el.textContent = Number(value).toLocaleString('id-ID');
-                    }
-                });
+            $('#dt_wrapper .dataTables_length select').select2({
+                minimumResultsForSearch: Infinity,
+                width: '88px',
+                dropdownAutoWidth: true,
             });
 
             syncExportUrls();

@@ -196,74 +196,6 @@ class PurchasePaymentService
         return (int) round($total);
     }
 
-    /**
-     * Rekap hutang belum lunas per supplier — dasar halaman utama
-     * "Hutang Belum Lunas" yang menampilkan nama supplier + total utang.
-     *
-     * Nilai tagihan mengikuti statsUnpaid(): nominal bila terisi, jika tidak
-     * jumlah dari detail (price * qty/receivedQty) lewat joinSub agregat.
-     */
-    public function unpaidBySupplier()
-    {
-        return $this->filteredUnpaidBySupplier([]);
-    }
-
-    public function filteredUnpaidBySupplier(array $filters)
-    {
-        $detailSums = DB::table('purchase_detail')
-            ->whereNull('deleted_at')
-            ->groupBy('purchaseCode')
-            ->selectRaw('purchaseCode, SUM(price * COALESCE(qty, receivedQty)) as detail_sum');
-
-        $query = $this->service->newQuery()
-            ->join('supplier', 'supplier.code', '=', 'purchase.supplierCode')
-            ->leftJoinSub($detailSums, 'ds', 'ds.purchaseCode', '=', 'purchase.code')
-            ->where('purchase.paymentStatus', '!=', 'Paid')
-            ->whereNull('supplier.deleted_at');
-
-        if (! empty($filters['supplierCode'])) {
-            $query->where('purchase.supplierCode', $filters['supplierCode']);
-        }
-
-        if (in_array($filters['paymentStatus'] ?? '', ['Unpaid', 'Partial'], true)) {
-            $query->where('purchase.paymentStatus', $filters['paymentStatus']);
-        }
-
-        if (! empty($filters['startDate'])) {
-            $query->whereDate('purchase.date', '>=', $filters['startDate']);
-        }
-
-        if (! empty($filters['endDate'])) {
-            $query->whereDate('purchase.date', '<=', $filters['endDate']);
-        }
-
-        return $query
-            ->groupBy('purchase.supplierCode', 'supplier.name')
-            ->selectRaw('purchase.supplierCode as supplierCode')
-            ->selectRaw('supplier.name as supplierName')
-            ->selectRaw('MIN(purchase.date) as oldestPurchaseDate')
-            ->selectRaw('COUNT(*) as poCount')
-            ->selectRaw("SUM(CASE WHEN purchase.paymentStatus = 'Unpaid' THEN 1 ELSE 0 END) as unpaidCount")
-            ->selectRaw("SUM(CASE WHEN purchase.paymentStatus = 'Partial' THEN 1 ELSE 0 END) as partialCount")
-            ->selectRaw('SUM(COALESCE(NULLIF(purchase.nominal, 0), ds.detail_sum, 0)) as totalBilling')
-            ->selectRaw('SUM(COALESCE(purchase.paidAmount, 0)) as totalPaid')
-            ->selectRaw(
-                'SUM(COALESCE(NULLIF(purchase.nominal, 0), ds.detail_sum, 0))'
-                .' - SUM(COALESCE(purchase.paidAmount, 0)) as totalRemaining'
-            );
-    }
-
-    /**
-     * Detail rekap satu supplier untuk halaman daftar PO milik supplier.
-     */
-    public function supplierSummary(string $supplierCode): ?array
-    {
-        return $this->unpaidBySupplier()
-            ->where('purchase.supplierCode', $supplierCode)
-            ->first()
-            ?->toArray();
-    }
-
     public function statsUnpaid(?string $supplierCode = null, array $filters = []): array
     {
         // Nilai tagihan = nominal bila terisi, jika tidak dihitung dari detail.
@@ -277,7 +209,7 @@ class PurchasePaymentService
         $row = $this->service->newQuery()
             ->leftJoinSub($detailSums, 'ds', 'ds.purchaseCode', '=', 'purchase.code')
             ->where('purchase.paymentStatus', '!=', 'Paid')
-            ->when($supplierCode, fn ($query) => $query->where('purchase.supplierCode', $supplierCode))
+            ->when($supplierCode ?: ($filters['supplierCode'] ?? null), fn ($query, $code) => $query->where('purchase.supplierCode', $code))
             ->when(! empty($filters['code']), fn ($query) => $query->where('purchase.code', 'like', '%'.$filters['code'].'%'))
             ->when(in_array($filters['paymentStatus'] ?? '', ['Unpaid', 'Partial'], true), fn ($query) => $query->where('purchase.paymentStatus', $filters['paymentStatus']))
             ->when(! empty($filters['startDate']), fn ($query) => $query->whereDate('purchase.date', '>=', $filters['startDate']))

@@ -148,7 +148,12 @@
                 @empty
                     <p class="text-muted mb-0">Tidak ada rincian.</p>
                 @endforelse
-                <div class="d-flex justify-content-end mt-3">
+                @if (($externalVendorCount ?? 0) > 0)
+                    <div class="d-flex justify-content-end mt-3">
+                        <div class="fw-semibold">Total Vendor Luar ({{ $externalVendorCount }} vendor): Rp {{ number_format($externalTotal, 0, ',', '.') }}</div>
+                    </div>
+                @endif
+                <div class="d-flex justify-content-end mt-2">
                     <div class="fw-bold">Grand Total: Rp {{ number_format($grandTotal, 0, ',', '.') }}</div>
                 </div>
             </div>
@@ -160,17 +165,17 @@
                     <div class="fw-semibold mb-3">Pembayaran oleh Kasir</div>
                     <form method="POST" action="{{ route($view . 'pay', $nota->code) }}" id="pay-form">
                         @csrf
-                        <p class="text-muted fs-12">Setiap perusahaan dibayar dengan tanggal dan rekening sumber dananya sendiri. Rekening sudah terisi otomatis sesuai perusahaan dan dapat diganti bila perlu.</p>
+                        <p class="text-muted fs-12">Setiap perusahaan dibayar dengan tanggal dan rekening sumber dananya sendiri. Seluruh vendor luar dibayar jadi satu melalui rekening Hendri Wijaya. Rekening sudah terisi otomatis dan dapat diganti bila perlu.</p>
                         <div class="table-responsive mb-3">
                             <table class="table table-sm align-middle mb-0">
                                 <thead>
                                     <tr><th>Perusahaan</th><th class="text-end">Nominal</th><th style="width: 190px;">Tanggal Bayar</th><th style="width: 340px;">Rekening Sumber Dana</th></tr>
                                 </thead>
                                 <tbody>
-                                    @foreach ($blocks as $groupKey => $block)
+                                    @foreach ($payGroups as $groupKey => $group)
                                         <tr>
-                                            <td class="fw-semibold">{{ $block['label'] }}</td>
-                                            <td class="text-end">Rp {{ number_format($block['total'], 0, ',', '.') }}</td>
+                                            <td class="fw-semibold">{{ $group['label'] }}</td>
+                                            <td class="text-end">Rp {{ number_format($group['total'], 0, ',', '.') }}</td>
                                             <td>
                                                 <input type="date" name="payments[{{ $groupKey }}][paidDate]" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}" required>
                                             </td>

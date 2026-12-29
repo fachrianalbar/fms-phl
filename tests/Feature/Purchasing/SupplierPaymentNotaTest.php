@@ -193,6 +193,71 @@ class SupplierPaymentNotaTest extends TestCase
         $this->assertFalse($outOfRange);
     }
 
+    public function test_vendor_luar_dipisah_per_vendor_dan_dibayar_gabungan_via_hendri(): void
+    {
+        $service = $this->notaService();
+
+        $makeFleet = function (string $companyName, string $type, string $plate): string {
+            $companyCode = 'FC-TEST-'.Str::upper(Str::random(6));
+            DB::table('fleet_company')->insert([
+                'id' => (string) Str::uuid(),
+                'code' => $companyCode,
+                'name' => $companyName,
+                'type' => $type,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $fleetCode = 'FL-TEST-'.Str::upper(Str::random(6));
+            DB::table('fleet')->insert([
+                'id' => (string) Str::uuid(),
+                'code' => $fleetCode,
+                'plateNumber' => $plate,
+                'fleetCompanyCode' => $companyCode,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $fleetCode;
+        };
+
+        $vendorA = $makeFleet('Vendor Luar Tes A', 'External', 'B 1001 TST');
+        $vendorB = $makeFleet('Vendor Luar Tes B', 'External', 'B 1002 TST');
+        $phl = $makeFleet('PT PUTRI HOKI LOGISTIK', 'Internal', 'B 1003 TST');
+
+        $purchases = [];
+        foreach ([[$vendorA, 100000], [$vendorB, 200000], [$phl, 50000]] as [$fleetCode, $amount]) {
+            $purchase = $this->makePurchase($amount);
+            $purchase->update(['fleetCode' => $fleetCode, 'is_direct' => 1]);
+            $purchases[] = ['purchase_code' => $purchase->code, 'amount' => $amount];
+        }
+
+        $nota = $service->create($this->supplierCode, $purchases, null, 'tester');
+        $grouped = $service->groupedDetail($nota->fresh());
+
+        $this->assertArrayHasKey('vendor:Vendor Luar Tes A', $grouped['blocks']);
+        $this->assertArrayHasKey('vendor:Vendor Luar Tes B', $grouped['blocks']);
+        $this->assertSame(100000, $grouped['blocks']['vendor:Vendor Luar Tes A']['total']);
+        $this->assertSame(200000, $grouped['blocks']['vendor:Vendor Luar Tes B']['total']);
+        $this->assertSame(300000, $grouped['externalTotal']);
+        $this->assertSame(2, $grouped['externalVendorCount']);
+        $this->assertSame(350000, $grouped['grandTotal']);
+
+        $payGroups = $service->payGroups($nota->fresh());
+        $this->assertArrayHasKey('vendor_luar', $payGroups);
+        $this->assertSame(300000, $payGroups['vendor_luar']['total']);
+        $this->assertArrayNotHasKey('vendor:Vendor Luar Tes A', $payGroups);
+        $this->assertSame('0200414866', $service->defaultBankForGroup('vendor_luar')?->accountNumber);
+
+        $this->payAllGroups($nota);
+        $this->assertSame('paid', $nota->fresh()->status);
+        $this->assertDatabaseHas('supplier_payment_nota_payment', [
+            'notaCode' => $nota->code,
+            'groupKey' => 'vendor_luar',
+            'amount' => 300000,
+        ]);
+        $this->assertSame(2, DB::table('supplier_payment_nota_payment')->where('notaCode', $nota->code)->count());
+    }
+
     public function test_create_rejects_other_supplier_purchase(): void
     {
         $otherSupplier = DB::table('supplier')

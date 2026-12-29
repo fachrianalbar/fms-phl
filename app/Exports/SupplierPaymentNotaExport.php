@@ -18,6 +18,8 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
         private readonly \App\Models\Purchasing\SupplierPaymentNota $nota,
         private readonly array $blocks,
         private readonly int $grandTotal,
+        private readonly int $externalTotal = 0,
+        private readonly int $externalVendorCount = 0,
     ) {}
 
     public function view(): View
@@ -26,6 +28,8 @@ class SupplierPaymentNotaExport implements FromView, WithColumnWidths, WithEvent
             'nota' => $this->nota,
             'blocks' => $this->blocks,
             'grandTotal' => $this->grandTotal,
+            'externalTotal' => $this->externalTotal,
+            'externalVendorCount' => $this->externalVendorCount,
         ]);
     }
 

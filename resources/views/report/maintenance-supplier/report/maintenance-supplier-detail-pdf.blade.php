@@ -103,6 +103,8 @@
             <thead>
                 <tr>
                     <th>No</th>
+                    <th>No. PO</th>
+                    <th>Tgl Pembelian</th>
                     <th>Kode MNT</th>
                     <th>Tgl &amp; Jam Pemakaian</th>
                     <th>Kode Item</th>
@@ -124,6 +126,8 @@
                     @endphp
                     <tr>
                         <td>{{ $loop->iteration }}</td>
+                        <td>{{ $row->poCodes ?: '-' }}</td>
+                        <td>{{ $row->poDate ? \Carbon\Carbon::parse($row->poDate)->format('d-m-Y') : '-' }}</td>
                         <td>{{ $row->code }}</td>
                         <td>{{ \Carbon\Carbon::parse($row->date)->format('d-m-Y') }} {{ \Carbon\Carbon::parse($row->time)->format('H:i') }}</td>
                         <td>{{ $row->itemCode }}</td>

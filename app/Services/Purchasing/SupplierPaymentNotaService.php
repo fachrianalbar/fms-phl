@@ -26,7 +26,15 @@ class SupplierPaymentNotaService
         'pribadi' => '0200414866',
         'phl' => '0208888351',
         'lainnya' => '0208888351',
+        // Seluruh vendor luar dibayar jadi satu melalui rekening Hendri Wijaya.
+        'vendor_luar' => '0200414866',
     ];
+
+    /** Kunci blok vendor luar per nama perusahaan fleet eksternal. */
+    public const VENDOR_BLOCK_PREFIX = 'vendor:';
+
+    /** Kunci grup pembayaran gabungan seluruh vendor luar. */
+    public const VENDOR_PAY_GROUP = 'vendor_luar';
 
     public function __construct(private readonly PurchasePaymentService $paymentService) {}
 
@@ -243,15 +251,25 @@ class SupplierPaymentNotaService
 
         $groups = [];
         foreach ($grouped['blocks'] as $key => $block) {
-            $items = [];
-            foreach ($block['rows'] as $row) {
-                $items[$row['purchaseCode']] = ($items[$row['purchaseCode']] ?? 0) + (int) $row['amount'];
+            // Vendor luar tampil terpisah per vendor, tetapi dibayar jadi
+            // satu grup melalui rekening Hendri Wijaya.
+            $groupKey = str_starts_with($key, self::VENDOR_BLOCK_PREFIX)
+                ? self::VENDOR_PAY_GROUP
+                : $key;
+            if (! isset($groups[$groupKey])) {
+                $groups[$groupKey] = [
+                    'label' => $groupKey === self::VENDOR_PAY_GROUP
+                        ? 'Vendor Luar (gabungan)'
+                        : $block['label'],
+                    'total' => 0,
+                    'items' => [],
+                ];
             }
-            $groups[$key] = [
-                'label' => $block['label'],
-                'total' => (int) $block['total'],
-                'items' => $items,
-            ];
+            foreach ($block['rows'] as $row) {
+                $groups[$groupKey]['items'][$row['purchaseCode']] =
+                    ($groups[$groupKey]['items'][$row['purchaseCode']] ?? 0) + (int) $row['amount'];
+            }
+            $groups[$groupKey]['total'] += (int) $block['total'];
         }
 
         return $groups;
@@ -382,8 +400,16 @@ class SupplierPaymentNotaService
 
         $blocks = [];
         foreach (SupplierPaymentReportService::GROUPS as $key => $label) {
-            $blocks[$key] = ['label' => $label, 'rows' => [], 'total' => 0];
+            $blocks[$key] = ['label' => $label, 'rows' => [], 'total' => 0, 'isExternalVendor' => false];
         }
+
+        // Perusahaan fleet eksternal (vendor luar) dipisah per vendor.
+        $externalOwners = DB::table('fleet_company')
+            ->where('type', 'External')
+            ->whereNull('deleted_at')
+            ->pluck('name')
+            ->map(fn ($name) => strtoupper(trim((string) $name)))
+            ->flip();
 
         $details = $nota->details
             ->sortBy(fn (SupplierPaymentNotaDetail $detail) => ($detail->purchase?->date ?? '').' '.($detail->purchase?->time ?? '').' '.$detail->purchaseCode)
@@ -416,7 +442,20 @@ class SupplierPaymentNotaService
             // per tanggal pemakaian sebelum masuk ke bloknya.
             $rowsByBlock = [];
             foreach ($allocations as $allocation) {
-                $key = SupplierPaymentReportService::groupKey($allocation['owner_name'] ?? null);
+                $ownerName = trim((string) ($allocation['owner_name'] ?? ''));
+                $key = SupplierPaymentReportService::groupKey($ownerName);
+                if ($key === 'lainnya' && $ownerName !== '' && $ownerName !== '-'
+                    && $externalOwners->has(strtoupper($ownerName))) {
+                    $key = self::VENDOR_BLOCK_PREFIX.$ownerName;
+                    if (! isset($blocks[$key])) {
+                        $blocks[$key] = [
+                            'label' => 'Vendor Luar — '.$ownerName,
+                            'rows' => [],
+                            'total' => 0,
+                            'isExternalVendor' => true,
+                        ];
+                    }
+                }
                 foreach ($this->splitAllocationByUsageDate($allocation, $usageBuckets) as $row) {
                     $rowsByBlock[$key][] = [
                         'purchaseCode' => $detail->purchaseCode,
@@ -459,9 +498,32 @@ class SupplierPaymentNotaService
 
         $blocks = array_filter($blocks, fn ($block) => $block['rows'] !== []);
 
+        // Urutan tampil: perusahaan internal, vendor luar (A-Z), lalu lainnya.
+        $ordered = [];
+        foreach (['wijaya', 'pribadi', 'phl'] as $key) {
+            if (isset($blocks[$key])) {
+                $ordered[$key] = $blocks[$key];
+            }
+        }
+        $vendorKeys = array_values(array_filter(
+            array_keys($blocks),
+            fn ($key) => str_starts_with($key, self::VENDOR_BLOCK_PREFIX)
+        ));
+        sort($vendorKeys, SORT_NATURAL | SORT_FLAG_CASE);
+        $externalTotal = 0;
+        foreach ($vendorKeys as $key) {
+            $ordered[$key] = $blocks[$key];
+            $externalTotal += (int) $blocks[$key]['total'];
+        }
+        if (isset($blocks['lainnya'])) {
+            $ordered['lainnya'] = $blocks['lainnya'];
+        }
+
         return [
-            'blocks' => $blocks,
+            'blocks' => $ordered,
             'grandTotal' => (int) $nota->totalAmount,
+            'externalTotal' => $externalTotal,
+            'externalVendorCount' => count($vendorKeys),
         ];
     }
 

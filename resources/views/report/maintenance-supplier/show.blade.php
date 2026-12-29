@@ -164,6 +164,8 @@
                         <thead>
                             <tr>
                                 <th class="text-center">No</th>
+                                <th>No. PO</th>
+                                <th class="text-center">Tgl Pembelian</th>
                                 <th>Kode MNT</th>
                                 <th class="text-center">Tgl &amp; Jam Pemakaian</th>
                                 <th>Kode Item</th>
@@ -204,6 +206,8 @@
                 },
                 columns: [
                     { data: 'DT_RowIndex', className: 'text-center', orderable: false, searchable: false },
+                    { data: 'poCodes', className: 'font-monospace fw-semibold text-dark' },
+                    { data: 'poDate', className: 'text-center' },
                     { data: 'code', className: 'font-monospace fw-semibold text-dark' },
                     { data: 'maintenanceDate', className: 'text-center' },
                     { data: 'itemCode', className: 'font-monospace text-muted' },
@@ -216,7 +220,7 @@
                     { data: 'dueDate', className: 'text-center' },
                     { data: 'paymentStatus', className: 'text-center' }
                 ],
-                order: [[2, 'desc']],
+                order: [[4, 'desc']],
                 language: maintenanceReportLanguage('pemakaian item')
             });
 

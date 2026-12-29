@@ -79,6 +79,9 @@
         </table>
     @endforeach
 
+    @if (($externalVendorCount ?? 0) > 0)
+        <div class="grand" style="font-size: 12px;">Total Vendor Luar ({{ $externalVendorCount }} vendor): Rp {{ number_format($externalTotal, 0, ',', '.') }}</div>
+    @endif
     <div class="grand">Grand Total: Rp {{ number_format($grandTotal, 0, ',', '.') }}</div>
 
     <div class="sign">

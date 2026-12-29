@@ -155,6 +155,8 @@ class MaintenancePaymentStatusService
             'supplier.name as supplierName',
             DB::raw(self::DUE_DATE.' as dueDate'),
             DB::raw(self::PAYMENT_STATUS.' as paymentStatus'),
+            DB::raw('mps.poCodes as poCodes'),
+            DB::raw('mps.poDate as poDate'),
         ];
     }
 

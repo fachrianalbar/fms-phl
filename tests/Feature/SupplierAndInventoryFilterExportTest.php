@@ -236,7 +236,6 @@ class SupplierAndInventoryFilterExportTest extends TestCase
             $purchaseCtrl->index()->render(),
             $directPurchaseCtrl->index()->render(),
             $paymentCtrl->index()->render(),
-            $paymentCtrl->supplierDetail(Request::create('/purchasing/purchase-payment/supplier/'.$this->supplierA->code), $this->supplierA->code)->render(),
             $paymentCtrl->paid()->render(),
         ] as $html) {
             $this->assertFilterExportContract($html);
@@ -253,11 +252,6 @@ class SupplierAndInventoryFilterExportTest extends TestCase
         $dtDirectPayload = $directPurchaseCtrl->datatable($dtDirectReq)->getData(true);
         $this->assertSame(['PL-2610200001'], collect($dtDirectPayload['data'])->pluck('code')->all());
 
-        $dtSummaryReq = Request::create('/datatable/purchase-payment/unpaid-supplier', 'GET', ['supplierCode' => $this->supplierA->code]);
-        $dtSummaryReq->headers->set('X-Requested-With', 'XMLHttpRequest');
-        $dtSummaryPayload = $paymentCtrl->datatableSupplierSummary($dtSummaryReq)->getData(true);
-        $this->assertSame([$this->supplierA->code], collect($dtSummaryPayload['data'])->pluck('supplierCode')->all());
-
         $dtUnpaidReq = Request::create('/datatable/purchase-payment/unpaid', 'GET', ['supplierCode' => $this->supplierB->code, 'paymentStatus' => 'Partial']);
         $dtUnpaidReq->headers->set('X-Requested-With', 'XMLHttpRequest');
         $dtUnpaidPayload = $paymentCtrl->datatableUnpaid($dtUnpaidReq)->getData(true);
@@ -271,7 +265,6 @@ class SupplierAndInventoryFilterExportTest extends TestCase
         // Excel exports
         $this->assertInstanceOf(BinaryFileResponse::class, $purchaseCtrl->exportExcel(new Request(['supplierCode' => $this->supplierA->code])));
         $this->assertInstanceOf(BinaryFileResponse::class, $directPurchaseCtrl->exportExcel(new Request(['fleetCode' => $this->fleetA->code])));
-        $this->assertInstanceOf(BinaryFileResponse::class, $paymentCtrl->exportSummaryExcel(new Request(['supplierCode' => $this->supplierA->code])));
         $this->assertInstanceOf(BinaryFileResponse::class, $paymentCtrl->exportUnpaidExcel(new Request(['supplierCode' => $this->supplierA->code])));
         $this->assertInstanceOf(BinaryFileResponse::class, $paymentCtrl->exportPaidExcel(new Request(['supplierCode' => $this->supplierB->code])));
 
@@ -279,7 +272,6 @@ class SupplierAndInventoryFilterExportTest extends TestCase
         foreach ([
             $purchaseCtrl->exportPdf(new Request(['supplierCode' => $this->supplierA->code])),
             $directPurchaseCtrl->exportPdf(new Request(['fleetCode' => $this->fleetA->code])),
-            $paymentCtrl->exportSummaryPdf(new Request(['supplierCode' => $this->supplierA->code])),
             $paymentCtrl->exportUnpaidPdf(new Request(['supplierCode' => $this->supplierA->code])),
             $paymentCtrl->exportPaidPdf(new Request(['supplierCode' => $this->supplierB->code])),
         ] as $pdfResponse) {

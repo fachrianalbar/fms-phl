@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Purchasing;
 
 use App\Exports\PurchasePaymentExport;
-use App\Exports\PurchaseUnpaidSummaryExport;
 use App\Http\Controllers\Controller;
 use App\Models\Inventory\Supplier;
 use App\Services\Bank\UserBankService;
@@ -67,50 +66,20 @@ class PurchasePaymentController extends Controller
     /* ------------------------------------------------------------------ */
 
     /**
-     * Halaman utama "Hutang Supplier Belum Lunas" — rekap per supplier:
-     * nama supplier + total utang. Klik supplier untuk melihat PO-nya.
+     * Halaman utama "Hutang Supplier Belum Lunas" — daftar PO yang belum
+     * dibayar (seperti Hutang Lunas, murni pemberitahuan). Pembayaran
+     * dilakukan melalui Nota Pembayaran Supplier.
      */
     public function index()
     {
         $stats = $this->service->statsUnpaid();
         $suppliers = $this->supplierSvc->findAll();
 
-        return view($this->view.'supplier-summary')
+        return view($this->view.'unpaid')
             ->with('view', $this->view)
             ->with('suppliers', $suppliers)
             ->with('stats', $stats)
             ->with('title', $this->pageTitle('PURCHASE_PAYMENT', 'Hutang Supplier Belum Lunas'));
-    }
-
-    /**
-     * Halaman daftar PO hutang milik satu supplier (level detail dari rekap).
-     */
-    public function supplierDetail(Request $request, string $supplierCode)
-    {
-        $supplier = $this->supplierSvc->findAll()
-            ->firstWhere('code', $supplierCode);
-
-        if (! $supplier) {
-            abort(404, 'Supplier tidak ditemukan.');
-        }
-
-        // Sumber dana hanya 3 rekening internal: PT Wijaya, PT Putri Hoki, Hendri Wijaya.
-        $userBank = $this->userBankSvc->findCompanyInternal();
-        $stats = $this->service->statsUnpaid($supplierCode, $request->only(['code', 'paymentStatus', 'startDate', 'endDate']));
-
-        return view($this->view.'index')
-            ->with('view', $this->view)
-            ->with('supplier', $supplier)
-            ->with('initialFilters', [
-                'code' => (string) $request->query('code', ''),
-                'paymentStatus' => (string) $request->query('paymentStatus', ''),
-                'startDate' => (string) $request->query('startDate', ''),
-                'endDate' => (string) $request->query('endDate', ''),
-            ])
-            ->with('userBank', $userBank)
-            ->with('stats', $stats)
-            ->with('title', 'Hutang '.$supplier->name)
-            ->with('pageTitle', 'Hutang Supplier Belum Lunas');
     }
 
     /**
@@ -263,57 +232,6 @@ class PurchasePaymentController extends Controller
     /* ------------------------------------------------------------------ */
     /* Datatable & detail */
     /* ------------------------------------------------------------------ */
-
-    public function datatableSupplierSummary(Request $request)
-    {
-        if (! $request->ajax()) {
-            return response()->json(['data' => []]);
-        }
-
-        $data = $this->service->filteredUnpaidBySupplier($request->all());
-        if (empty($request->input('order'))) {
-            $data->orderByRaw('MIN(purchase.date) asc');
-        }
-
-        return DataTables::of($data)
-            ->addIndexColumn()
-            ->filterColumn('supplierName', function ($query, $keyword) {
-                // Builder kosong (tanpa join), jadi pakai subquery nama supplier.
-                $query->whereRaw(
-                    '(select s2.name from supplier s2 where s2.code = purchase.supplierCode and s2.deleted_at is null) LIKE ?',
-                    ['%'.$keyword.'%']
-                );
-            })
-            ->filterColumn('oldestPurchaseDateHtml', function ($query, $keyword) {
-                $query->where('purchase.date', 'like', '%'.$keyword.'%');
-            })
-            ->orderColumn('oldestPurchaseDateHtml', 'oldestPurchaseDate $1')
-            ->orderColumn('totalBillingHtml', 'totalBilling $1')
-            ->orderColumn('totalPaidHtml', 'totalPaid $1')
-            ->orderColumn('totalRemainingHtml', 'totalRemaining $1')
-            ->addColumn('oldestPurchaseDateHtml', function ($row) {
-                return $row->oldestPurchaseDate
-                    ? Carbon::parse($row->oldestPurchaseDate)->format('d-M-Y')
-                    : '-';
-            })
-            ->addColumn('totalBillingHtml', fn ($row) => number_format((float) $row->totalBilling, 0, ',', '.'))
-            ->addColumn('totalPaidHtml', fn ($row) => number_format((float) $row->totalPaid, 0, ',', '.'))
-            ->addColumn('totalRemainingHtml', function ($row) {
-                $remaining = max(0, (float) $row->totalRemaining);
-
-                return '<span class="fw-semibold text-danger">'.number_format($remaining, 0, ',', '.').'</span>';
-            })
-            ->addColumn('action', function ($row) {
-                $url = route('purchasing.purchase-payment.supplier', $row->supplierCode);
-
-                return '<a href="'.$url.'" class="btn btn-sm bg-primary-subtle text-primary rounded-pill px-3" '
-                    .'title="Lihat daftar PO supplier ini">'
-                    .'<i class="mdi mdi-file-document-multiple-outline me-1"></i>Detail</a>';
-            })
-            ->rawColumns(['totalRemainingHtml', 'action'])
-            ->with('stats', $this->service->statsUnpaid($request->input('supplierCode') ?: null, $request->only(['code', 'paymentStatus', 'startDate', 'endDate'])))
-            ->toJson();
-    }
 
     public function datatableUnpaid(Request $request)
     {
@@ -494,7 +412,12 @@ class PurchasePaymentController extends Controller
                     });
                 });
             })
-            ->rawColumns(['dueDateHtml', 'paymentStatusHtml'])
+            ->addColumn('action', function ($row) {
+                return '<button type="button" class="btn btn-icon btn-sm bg-primary-subtle btn-detail-row" '
+                    .'data-code="'.$row->code.'" data-bs-toggle="tooltip" title="Detail">'
+                    .'<i class="mdi mdi-eye fs-14 text-primary"></i></button>';
+            })
+            ->rawColumns(['dueDateHtml', 'paymentStatusHtml', 'action'])
             ->setRowClass(function ($row) {
                 if ($row->paymentStatus != 'Paid') {
                     $due = $this->effectiveDueDate($row);
@@ -715,30 +638,6 @@ class PurchasePaymentController extends Controller
     /* ------------------------------------------------------------------ */
     /* Export Excel & PDF */
     /* ------------------------------------------------------------------ */
-
-    public function exportSummaryExcel(Request $request)
-    {
-        return Excel::download(
-            new PurchaseUnpaidSummaryExport($request->all(), $this->service),
-            'Rekap-Hutang-Supplier-Belum-Lunas-'.now()->format('YmdHis').'.xlsx'
-        );
-    }
-
-    public function exportSummaryPdf(Request $request)
-    {
-        $suppliers = $this->service->filteredUnpaidBySupplier($request->all())->get();
-        $filterSummary = $this->buildPaymentFilterSummary($request);
-
-        return $this->renderPdf(
-            view($this->view.'report.purchase-unpaid-summary-pdf', [
-                'suppliers' => $suppliers,
-                'title' => 'Rekap Hutang Supplier Belum Lunas',
-                'filterSummary' => $filterSummary,
-                'printedAt' => now(),
-            ])->render(),
-            'Rekap-Hutang-Supplier-Belum-Lunas-'.now()->format('YmdHis').'.pdf'
-        );
-    }
 
     public function exportUnpaidExcel(Request $request)
     {

@@ -141,9 +141,10 @@ class SupplierPaymentNotaController extends Controller
             ->firstOrFail();
 
         $grouped = $this->service->groupedDetail($nota);
+        $payGroups = $this->service->payGroups($nota);
 
         $defaultBanks = [];
-        foreach (array_keys($grouped['blocks']) as $groupKey) {
+        foreach (array_keys($payGroups) as $groupKey) {
             $defaultBanks[$groupKey] = $this->service->defaultBankForGroup($groupKey)?->code;
         }
 
@@ -153,6 +154,9 @@ class SupplierPaymentNotaController extends Controller
             'nota' => $nota,
             'blocks' => $grouped['blocks'],
             'grandTotal' => $grouped['grandTotal'],
+            'externalTotal' => $grouped['externalTotal'],
+            'externalVendorCount' => $grouped['externalVendorCount'],
+            'payGroups' => $payGroups,
             'defaultBanks' => $defaultBanks,
             'banks' => UserBank::query()
                 ->where('type', 2)
@@ -223,6 +227,8 @@ class SupplierPaymentNotaController extends Controller
             'nota' => $nota,
             'blocks' => $grouped['blocks'],
             'grandTotal' => $grouped['grandTotal'],
+            'externalTotal' => $grouped['externalTotal'],
+            'externalVendorCount' => $grouped['externalVendorCount'],
         ])->render();
 
         $mpdf = new Mpdf([
@@ -252,7 +258,7 @@ class SupplierPaymentNotaController extends Controller
         $grouped = $this->service->groupedDetail($nota);
 
         return Excel::download(
-            new SupplierPaymentNotaExport($nota, $grouped['blocks'], $grouped['grandTotal']),
+            new SupplierPaymentNotaExport($nota, $grouped['blocks'], $grouped['grandTotal'], $grouped['externalTotal'], $grouped['externalVendorCount']),
             'Nota-Pembayaran-Supplier-'.str_replace('/', '-', $nota->code).'.xlsx'
         );
     }
