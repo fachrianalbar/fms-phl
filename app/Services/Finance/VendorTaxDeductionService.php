@@ -51,7 +51,7 @@ class VendorTaxDeductionService
 
             if ($file) {
                 if ($deduction->file_name) {
-                    Storage::delete('public/vendor-tax-deduction/'.$deduction->file_name);
+                    Storage::disk('public')->delete('vendor-tax-deduction/'.$deduction->file_name);
                 }
                 $attributes['file_name'] = $this->storeFile($file);
             }
@@ -148,7 +148,7 @@ class VendorTaxDeductionService
     private function storeFile(UploadedFile $file): string
     {
         $name = str_replace(' ', '_', time().'_'.$file->getClientOriginalName());
-        Storage::putFileAs('public/vendor-tax-deduction', $file, $name);
+        Storage::disk('public')->putFileAs('vendor-tax-deduction', $file, $name);
 
         return $name;
     }

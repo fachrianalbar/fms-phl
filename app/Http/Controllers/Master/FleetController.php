@@ -241,9 +241,9 @@ class FleetController extends Controller
     {
         $data = FleetPicture::where('id', $id)->first();
 
-        $path = 'public/fleet/fleetPicture/';
+        $path = 'fleet/fleetPicture/';
         if ($data->fleetPicture) {
-            Storage::delete($path.$data->fleetPicture);
+            Storage::disk('public')->delete($path.$data->fleetPicture);
         }
 
         $data->delete();

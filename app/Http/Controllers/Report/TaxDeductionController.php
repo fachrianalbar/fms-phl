@@ -152,10 +152,10 @@ class TaxDeductionController extends Controller
     {
         $deduction = TaxDeduction::query()->findOrFail($id);
 
-        if (! $deduction->file_name || ! Storage::exists('public/tax-deduction/'.$deduction->file_name)) {
+        if (! $deduction->file_name || ! Storage::disk('public')->exists('tax-deduction/'.$deduction->file_name)) {
             abort(404);
         }
 
-        return Storage::response('public/tax-deduction/'.$deduction->file_name);
+        return Storage::disk('public')->response('tax-deduction/'.$deduction->file_name);
     }
 }

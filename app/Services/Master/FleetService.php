@@ -46,9 +46,9 @@ class FleetService
             $fileExtension = $file->getClientOriginalExtension();
             $barcode = Str::random(25).'.'.$fileExtension;
 
-            $path = 'public/fleet/barcode';
+            $path = 'fleet/barcode';
 
-            Storage::putFileAs($path, $file, $barcode);
+            Storage::disk('public')->putFileAs($path, $file, $barcode);
         }
 
         $vehicleRegistrationNumber = null;
@@ -58,9 +58,9 @@ class FleetService
             $fileExtension = $file->getClientOriginalExtension();
             $vehicleRegistrationNumber = Str::random(25).'.'.$fileExtension;
 
-            $path = 'public/fleet/vehicleRegistrationNumber';
+            $path = 'fleet/vehicleRegistrationNumber';
 
-            Storage::putFileAs($path, $file, $vehicleRegistrationNumber);
+            Storage::disk('public')->putFileAs($path, $file, $vehicleRegistrationNumber);
         }
 
         $data = $this->service->create([
@@ -88,9 +88,9 @@ class FleetService
 
                     $fleetPicture = Str::random(25).'.'.$fileExtension;
 
-                    $path = 'public/fleet/fleetPicture';
+                    $path = 'fleet/fleetPicture';
 
-                    Storage::putFileAs($path, $file, $fleetPicture);
+                    Storage::disk('public')->putFileAs($path, $file, $fleetPicture);
 
                     FleetPicture::create([
                         'code' => GenerateCode::generateCode('FFP', true),
@@ -117,7 +117,7 @@ class FleetService
 
                 if ($existingPicture) {
                     // Hapus file lama dari storage
-                    Storage::delete('fleet/fleetPicture/'.$existingPicture->fleetPicture);
+                    Storage::disk('public')->delete('fleet/fleetPicture/'.$existingPicture->fleetPicture);
 
                     // Hapus data lama dari database
                     $existingPicture->delete();
@@ -128,9 +128,9 @@ class FleetService
 
                 $newFileName = Str::random(25).'.'.$fileExtension;
 
-                $path = 'public/fleet/fleetPicture';
+                $path = 'fleet/fleetPicture';
 
-                Storage::putFileAs($path, $file, $newFileName);
+                Storage::disk('public')->putFileAs($path, $file, $newFileName);
 
                 // Insert data baru ke database
                 FleetPicture::create([
@@ -149,9 +149,9 @@ class FleetService
 
                     $newFleetPicture = Str::random(25).'.'.$fileExtension;
 
-                    $path = 'public/fleet/fleetPicture';
+                    $path = 'fleet/fleetPicture';
 
-                    Storage::putFileAs($path, $file, $newFleetPicture);
+                    Storage::disk('public')->putFileAs($path, $file, $newFleetPicture);
 
                     FleetPicture::create([
                         'code' => GenerateCode::generateCode('FFP', true),
@@ -170,12 +170,12 @@ class FleetService
             $fileExtension = $file->getClientOriginalExtension();
             $barcode = Str::random(25).'.'.$fileExtension;
 
-            $path = 'public/fleet/barcode/';
+            $path = 'fleet/barcode/';
             if ($data->barcode) {
-                Storage::delete($path.$data->barcode);
+                Storage::disk('public')->delete($path.$data->barcode);
             }
 
-            Storage::putFileAs($path, $file, $barcode);
+            Storage::disk('public')->putFileAs($path, $file, $barcode);
         }
 
         $vehicleRegistrationNumber = $data->vehicleRegistrationNumber;
@@ -186,12 +186,12 @@ class FleetService
 
             $vehicleRegistrationNumber = Str::random(25).'.'.$fileExtension;
 
-            $path = 'public/fleet/vehicleRegistrationNumber/';
+            $path = 'fleet/vehicleRegistrationNumber/';
             if ($data->vehicleRegistrationNumber) {
-                Storage::delete($path.$data->vehicleRegistrationNumber);
+                Storage::disk('public')->delete($path.$data->vehicleRegistrationNumber);
             }
 
-            Storage::putFileAs($path, $file, $vehicleRegistrationNumber);
+            Storage::disk('public')->putFileAs($path, $file, $vehicleRegistrationNumber);
         }
 
         // Catat riwayat pergantian nomor polisi jika plateNumber berubah

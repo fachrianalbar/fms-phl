@@ -51,7 +51,7 @@ class TaxDeductionService
 
             if ($file) {
                 if ($deduction->file_name) {
-                    Storage::delete('public/tax-deduction/'.$deduction->file_name);
+                    Storage::disk('public')->delete('tax-deduction/'.$deduction->file_name);
                 }
                 $attributes['file_name'] = $this->storeFile($file);
             }
@@ -135,7 +135,7 @@ class TaxDeductionService
     private function storeFile(UploadedFile $file): string
     {
         $name = str_replace(' ', '_', time().'_'.$file->getClientOriginalName());
-        Storage::putFileAs('public/tax-deduction', $file, $name);
+        Storage::disk('public')->putFileAs('tax-deduction', $file, $name);
 
         return $name;
     }

@@ -90,7 +90,7 @@ class SecurityAndAuthTest extends TestCase
 
     public function test_dangerous_file_uploads_are_rejected_in_company_setting(): void
     {
-        Storage::fake('local');
+        Storage::fake('public');
         $this->actingAs($this->adminUser);
 
         $existing = CompanySetting::create([
@@ -123,12 +123,12 @@ class SecurityAndAuthTest extends TestCase
         }
 
         $this->assertSame(1, CompanySetting::count());
-        $this->assertSame([], Storage::disk('local')->allFiles('public/company_setting/logo'));
+        $this->assertSame([], Storage::disk('public')->allFiles('company_setting/logo'));
     }
 
     public function test_valid_image_upload_succeeds_in_company_setting(): void
     {
-        Storage::fake('local');
+        Storage::fake('public');
         $this->actingAs($this->adminUser);
 
         $response = $this->post(route('administrator.company-setting.store'), [
@@ -143,12 +143,12 @@ class SecurityAndAuthTest extends TestCase
         $this->assertNotNull($setting);
         $this->assertNotNull($setting->logo);
         $this->assertStringEndsWith('.png', $setting->logo);
-        Storage::disk('local')->assertExists('public/company_setting/logo/'.$setting->logo);
+        Storage::disk('public')->assertExists('company_setting/logo/'.$setting->logo);
     }
 
     public function test_dangerous_file_uploads_are_rejected_in_fleet_controller(): void
     {
-        Storage::fake('local');
+        Storage::fake('public');
         $this->actingAs($this->adminUser);
 
         $dangerousFiles = [
@@ -191,7 +191,7 @@ class SecurityAndAuthTest extends TestCase
                 ->assertSessionHas('fail');
         }
 
-        $this->assertSame([], Storage::disk('local')->allFiles('public/fleet'));
+        $this->assertSame([], Storage::disk('public')->allFiles('fleet'));
     }
 
     private function createMinimalSchema(): void

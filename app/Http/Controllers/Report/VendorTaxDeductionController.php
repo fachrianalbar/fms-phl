@@ -152,10 +152,10 @@ class VendorTaxDeductionController extends Controller
     {
         $deduction = VendorTaxDeduction::query()->findOrFail($id);
 
-        if (! $deduction->file_name || ! Storage::exists('public/vendor-tax-deduction/'.$deduction->file_name)) {
+        if (! $deduction->file_name || ! Storage::disk('public')->exists('vendor-tax-deduction/'.$deduction->file_name)) {
             abort(404);
         }
 
-        return Storage::response('public/vendor-tax-deduction/'.$deduction->file_name);
+        return Storage::disk('public')->response('vendor-tax-deduction/'.$deduction->file_name);
     }
 }

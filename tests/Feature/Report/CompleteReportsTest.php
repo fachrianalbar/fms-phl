@@ -548,7 +548,7 @@ class CompleteReportsTest extends TestCase
 
     public function test_factory_tax_deduction_covers_multiple_invoices_with_pdf_upload(): void
     {
-        \Illuminate\Support\Facades\Storage::fake();
+        \Illuminate\Support\Facades\Storage::fake('public');
 
         $invoices = Invoice::query()
             ->whereNull('deleted_at')
@@ -583,7 +583,7 @@ class CompleteReportsTest extends TestCase
 
         $this->assertSame(1500000, (int) $deduction->withholding_tax_amount);
         $this->assertNotNull($deduction->file_name);
-        \Illuminate\Support\Facades\Storage::assertExists('public/tax-deduction/'.$deduction->file_name);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists('tax-deduction/'.$deduction->file_name);
         $this->assertSame(2, $deduction->details()->count());
         $this->assertSame(1000000, (int) $deduction->details()->where('invoiceCode', $first->code)->value('pph_amount'));
         $this->assertSame(500000, (int) $deduction->details()->where('invoiceCode', $second->code)->value('pph_amount'));
@@ -601,7 +601,7 @@ class CompleteReportsTest extends TestCase
 
     public function test_vendor_tax_deduction_covers_multiple_payments_with_pdf_upload(): void
     {
-        \Illuminate\Support\Facades\Storage::fake();
+        \Illuminate\Support\Facades\Storage::fake('public');
 
         $payments = VendorPayment::query()
             ->join('order', function ($join) {
@@ -643,7 +643,7 @@ class CompleteReportsTest extends TestCase
 
         $this->assertSame(500000, (int) $deduction->withholding_tax_amount);
         $this->assertNotNull($deduction->file_name);
-        \Illuminate\Support\Facades\Storage::assertExists('public/vendor-tax-deduction/'.$deduction->file_name);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists('vendor-tax-deduction/'.$deduction->file_name);
         $this->assertSame(2, $deduction->details()->count());
         $this->assertSame(300000, (int) $deduction->details()->where('vendorPaymentId', $first->id)->value('pph_amount'));
         $this->assertSame(200000, (int) $deduction->details()->where('vendorPaymentId', $second->id)->value('pph_amount'));

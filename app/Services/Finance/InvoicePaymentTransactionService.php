@@ -150,7 +150,7 @@ class InvoicePaymentTransactionService
             if ($request->hasFile('paymentReceipt')) {
                 $file = $request->file('paymentReceipt');
                 $paymentReceipt = str_replace(' ', '_', time().'_'.$file->getClientOriginalName());
-                Storage::putFileAs('public/invoice-payment', $file, $paymentReceipt);
+                Storage::disk('public')->putFileAs('invoice-payment', $file, $paymentReceipt);
             }
 
             $paymentDate = $request->paymentDate ?: Carbon::now()->toDateString();

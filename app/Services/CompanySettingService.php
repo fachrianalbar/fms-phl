@@ -83,14 +83,14 @@ class CompanySettingService
 
     private function storeLogoFile(UploadedFile $file, ?string $oldLogo = null): string
     {
-        $path = 'public/company_setting/logo';
+        $path = 'company_setting/logo';
 
         if ($oldLogo) {
-            Storage::delete($path.'/'.$oldLogo);
+            Storage::disk('public')->delete($path.'/'.$oldLogo);
         }
 
         $filename = $file->hashName();
-        Storage::putFileAs($path, $file, $filename);
+        Storage::disk('public')->putFileAs($path, $file, $filename);
 
         return $filename;
     }
